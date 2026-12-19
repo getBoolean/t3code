@@ -40,7 +40,9 @@ export function NativeScrollViewMarker(props: ComponentProps<typeof ScrollViewMa
   return ScrollEdgeBleed ? <ScrollEdgeBleed style={props.style}>{marker}</ScrollEdgeBleed> : marker;
 }
 
-export function NativeScrollView(props: ComponentProps<typeof ScrollView>) {
+// VirtualizedList calls renderScrollComponent as a plain function, so keep this camelCase so React
+// Compiler does not inject its memo cache hook while still working as <NativeScrollView /> in JSX.
+function renderNativeScrollView(props: ComponentProps<typeof ScrollView>) {
   const scrollView = <ScrollView {...props} />;
   return Platform.OS === "ios" ? (
     <NativeScrollViewMarker style={{ flex: 1 }}>{scrollView}</NativeScrollViewMarker>
@@ -48,3 +50,5 @@ export function NativeScrollView(props: ComponentProps<typeof ScrollView>) {
     scrollView
   );
 }
+
+export const NativeScrollView = renderNativeScrollView;
