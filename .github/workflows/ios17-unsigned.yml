@@ -1,0 +1,343 @@
+name: iOS 17 Unsigned IPA
+
+on:
+  push:
+    branches:
+      - main
+    paths-ignore:
+      - "docs/**"
+      - "**/*.md"
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Optional version override (e.g. 0.1.18-nightly.20261219.1). Leave blank to derive like upstream nightlies.
+        type: string
+        default: ""
+      publish_release:
+        description: Create a versioned GitHub prerelease for this build with the IPA attached
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ios17-unsigned-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  APP_VARIANT: production
+  T3CODE_IOS_PERSONAL_TEAM: "1"
+  T3CODE_IOS_PERSONAL_TEAM_BUNDLE_ID: ${{ vars.T3CODE_IOS_SIDELOAD_BUNDLE_ID || format('io.github.{0}.t3code', github.repository_owner) }}
+  # Upstream's Expo update channel must never replace this fork's JavaScript.
+  T3CODE_MOBILE_UPDATES_ENABLED: "0"
+  EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY: ${{ vars.CLERK_PUBLISHABLE_KEY }}
+  EXPO_PUBLIC_CLERK_JWT_TEMPLATE: ${{ vars.CLERK_JWT_TEMPLATE }}
+  T3CODE_RELAY_URL: ${{ vars.RELAY_DOMAIN && format('https://{0}', vars.RELAY_DOMAIN) || '' }}
+  EXPO_NO_GIT_STATUS: "1"
+  CI: "1"
+  COCOAPODS_DISABLE_STATS: "1"
+  NATIVE_APP_PATH: apps/mobile/build/Build/Products/Release-iphoneos/*.app
+
+defaults:
+  run:
+    working-directory: apps/mobile
+
+# Expo's native iOS fingerprint keys the compiled .app bundle: `native` only runs xcodebuild on
+# macOS when native code/deps change, while JS-only updates re-bundle and package on Linux in ~3 min.
+jobs:
+  fingerprint:
+    name: Native fingerprint
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    outputs:
+      app_version: ${{ steps.version.outputs.app_version }}
+      release_version: ${{ steps.version.outputs.release_version }}
+      release_tag: ${{ steps.version.outputs.release_tag }}
+      release_name: ${{ steps.version.outputs.release_name }}
+      key: ${{ steps.native.outputs.key }}
+      saved: ${{ steps.lookup.outputs.cache-hit }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+        with:
+          sparse-checkout: |
+            /*
+            !/.repos/
+          sparse-checkout-cone-mode: false
+
+      - name: Setup dependencies
+        uses: ./.github/actions/setup-ci-deps
+        with:
+          install-args: --filter=@t3tools/mobile...
+
+      - name: Resolve version
+        id: version
+        env:
+          INPUT_VERSION: ${{ inputs.version }}
+          RUN_STARTED_AT: ${{ github.run_started_at }}
+        run: |
+          set -euo pipefail
+          short_sha="${GITHUB_SHA:0:12}"
+          if [ -n "$INPUT_VERSION" ]; then
+            release_version="${INPUT_VERSION#v}"
+          else
+            base=$(node -e 'const fs = require("fs"); const v = JSON.parse(fs.readFileSync("../desktop/package.json", "utf8")).version; const m = /^(\d+)\.(\d+)\.(\d+)/.exec(v); if (!m) process.exit(1); console.log(`${m[1]}.${m[2]}.${Number(m[3]) + 1}`);')
+            nightly_date="$(date -u -d "$RUN_STARTED_AT" +%Y%m%d)"
+            release_version="${base}-nightly.${nightly_date}.${GITHUB_RUN_NUMBER}"
+          fi
+          app_version="${release_version%%-*}"
+          [[ "$app_version" =~ ^[0-9]+(\.[0-9]+){0,2}$ ]] \
+            || { echo "::error::cannot derive an iOS version from $release_version"; exit 1; }
+          release_tag="v${release_version}"
+          release_name="T3 Code iOS 17 Nightly ${release_version} (${short_sha})"
+          echo "T3CODE_MOBILE_VERSION=$app_version" >> "$GITHUB_ENV"
+          echo "app_version=$app_version" >> "$GITHUB_OUTPUT"
+          echo "release_version=$release_version" >> "$GITHUB_OUTPUT"
+          echo "release_tag=$release_tag" >> "$GITHUB_OUTPUT"
+          echo "release_name=$release_name" >> "$GITHUB_OUTPUT"
+
+      - name: Compute native fingerprint
+        id: native
+        run: |
+          set -euo pipefail
+          hash=$(node -e "require('expo/fingerprint').createFingerprintAsync(process.cwd(), { platforms: ['ios'], silent: true }).then(f => console.log(f.hash))")
+          [ -n "$hash" ] || { echo "::error::Expo returned no native fingerprint"; exit 1; }
+          echo "native fingerprint: $hash"
+          echo "key=ios17-native-app-v1-$hash-${{ hashFiles('.github/workflows/ios17-unsigned.yml') }}" >> "$GITHUB_OUTPUT"
+
+      - name: Look up cached native app
+        id: lookup
+        uses: actions/cache/restore@v6
+        with:
+          path: ${{ env.NATIVE_APP_PATH }}
+          key: ${{ steps.native.outputs.key }}
+          lookup-only: true
+          enableCrossOsArchive: true
+
+  native:
+    name: Build native iOS 17 app
+    needs: fingerprint
+    if: needs.fingerprint.outputs.saved != 'true'
+    runs-on: ${{ vars.T3CODE_IOS_RUNNER || 'macos-26' }}
+    timeout-minutes: 180
+    env:
+      T3CODE_MOBILE_VERSION: ${{ needs.fingerprint.outputs.app_version }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+        with:
+          sparse-checkout: |
+            /*
+            !/.repos/
+          sparse-checkout-cone-mode: false
+
+      - name: Setup Vite+
+        uses: ./.github/actions/setup-ci-deps
+        with:
+          install: "false"
+
+      # Installing filtered mobile deps directly on hosted macOS is faster than restoring the full store cache.
+      - name: Install mobile dependencies
+        working-directory: .
+        run: vp install --filter=@t3tools/mobile...
+
+      - name: Resolve Xcode build version
+        id: xcode
+        run: |
+          xcodebuild -version
+          build=$(xcodebuild -version | awk '/Build version/ {print $3}')
+          [ -n "$build" ] || { echo "::error::Cannot identify the Xcode build"; exit 1; }
+          echo "build=$build" >> "$GITHUB_OUTPUT"
+
+      - name: Cache CocoaPods & React Native downloads
+        uses: actions/cache@v6
+        with:
+          path: |
+            ~/Library/Caches/CocoaPods
+            ~/Library/Caches/ReactNative
+            ~/.cocoapods/repos
+          key: ios-downloads-v1-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('pnpm-lock.yaml', 'pnpm-workspace.yaml', 'patches/**') }}
+          restore-keys: |
+            ios-downloads-v1-${{ runner.os }}-${{ runner.arch }}-
+
+      - name: Cache native compilation (CAS)
+        id: ios_cas
+        uses: actions/cache@v6
+        with:
+          path: ${{ github.workspace }}/.ios-compilation-cache
+          key: ios-cas-v1-${{ runner.os }}-${{ runner.arch }}-${{ steps.xcode.outputs.build }}-${{ hashFiles('pnpm-lock.yaml', 'pnpm-workspace.yaml', 'patches/**') }}
+          restore-keys: |
+            ios-cas-v1-${{ runner.os }}-${{ runner.arch }}-${{ steps.xcode.outputs.build }}-
+
+      - name: Bound compilation cache size
+        if: steps.ios_cas.outputs.cache-hit != 'true'
+        run: |
+          cas="$GITHUB_WORKSPACE/.ios-compilation-cache"
+          [ -d "$cas" ] || exit 0
+          size_mb=$(du -sm "$cas" | cut -f1)
+          echo "compilation cache: ${size_mb} MB"
+          if [ "$size_mb" -gt 8192 ]; then
+            echo "::notice::compilation cache is ${size_mb} MB; starting fresh"
+            rm -rf "$cas"
+          fi
+
+      - name: Prebuild & install pods
+        run: |
+          vp exec expo prebuild --clean --platform ios --no-install
+          (cd ios && pod install)
+
+      # Hosted macos-26 runners only have 7 GB RAM; capping jobs avoids OOMing the runner on cold
+      # from-source React Native builds while keeping compilation fast once CAS is warm.
+      - name: Build unsigned app
+        run: |
+          set -o pipefail
+          workspace=$(ls -d ios/*.xcworkspace)
+          scheme=$(basename "$workspace" .xcworkspace)
+          /usr/bin/time -p xcodebuild -workspace "$workspace" -scheme "$scheme" -configuration Release \
+            -destination 'generic/platform=iOS' -derivedDataPath build \
+            -jobs 2 \
+            -hideShellScriptEnvironment -showBuildTimingSummary \
+            COMPILATION_CACHE_ENABLE_CACHING=YES \
+            COMPILATION_CACHE_CAS_PATH="$GITHUB_WORKSPACE/.ios-compilation-cache" \
+            ARCHS=arm64 ONLY_ACTIVE_ARCH=YES \
+            COMPILER_INDEX_STORE_ENABLE=NO DEBUG_INFORMATION_FORMAT=dwarf \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" build | tee "$RUNNER_TEMP/ios-build.log" | tail -100
+          app=$(find build/Build/Products/Release-iphoneos -maxdepth 1 -name '*.app' | head -1)
+          [ -n "$app" ] || { echo "::error::xcodebuild produced no .app"; exit 1; }
+          echo "APP_PATH=$PWD/$app" >> "$GITHUB_ENV"
+
+      - name: Upload build log on failure
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: ios17-build-log
+          path: ${{ runner.temp }}/ios-build.log
+          if-no-files-found: ignore
+          retention-days: 7
+
+      - name: Verify iOS 17 libc++ symbols
+        run: bash ../../.github/scripts/check-ios17-libcxx-imports.sh "$APP_PATH"
+
+      - name: Cache native app
+        uses: actions/cache/save@v6
+        with:
+          path: ${{ env.NATIVE_APP_PATH }}
+          key: ${{ needs.fingerprint.outputs.key }}
+          enableCrossOsArchive: true
+
+  ipa:
+    name: Package unsigned IPA
+    needs: [fingerprint, native]
+    if: ${{ !cancelled() && needs.fingerprint.result == 'success' && (needs.native.result == 'success' || needs.native.result == 'skipped') }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: write
+    env:
+      T3CODE_MOBILE_VERSION: ${{ needs.fingerprint.outputs.app_version }}
+      RELEASE_VERSION: ${{ needs.fingerprint.outputs.release_version }}
+      RELEASE_TAG: ${{ needs.fingerprint.outputs.release_tag }}
+      RELEASE_NAME: ${{ needs.fingerprint.outputs.release_name }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+        with:
+          sparse-checkout: |
+            /*
+            !/.repos/
+          sparse-checkout-cone-mode: false
+
+      - name: Setup dependencies
+        uses: ./.github/actions/setup-ci-deps
+        with:
+          install-args: --filter=@t3tools/mobile...
+          save-pnpm-store: "false"
+
+      - name: Restore native app
+        uses: actions/cache/restore@v6
+        with:
+          path: ${{ env.NATIVE_APP_PATH }}
+          key: ${{ needs.fingerprint.outputs.key }}
+          enableCrossOsArchive: true
+          fail-on-cache-miss: true
+
+      - name: Refresh JavaScript bundle
+        env:
+          NODE_ENV: production
+        run: |
+          set -euo pipefail
+          products="$PWD/build/Build/Products/Release-iphoneos"
+          app=$(find "$products" -maxdepth 1 -name '*.app' | head -1)
+          [ -n "$app" ] || { echo "::error::the saved native app is missing"; exit 1; }
+          rm -rf "$app/assets" "$app/main.jsbundle"
+          vp exec expo export:embed --entry-file "$PWD/index.ts" --platform ios --dev false --reset-cache \
+            --bundle-output "$products/main.jsbundle" --assets-dest "$app" --minify false
+          hermes=$(dirname "$(node -p "require.resolve('hermes-compiler/package.json', { paths: [require('path').dirname(require.resolve('react-native/package.json'))] })")")
+          "$hermes/hermesc/linux64-bin/hermesc" -emit-binary -max-diagnostic-width=80 -O \
+            -out "$app/main.jsbundle" "$products/main.jsbundle" 2> "$RUNNER_TEMP/hermesc.log" \
+            || { cat "$RUNNER_TEMP/hermesc.log"; exit 1; }
+          python3 - "$app/Info.plist" <<'EOF'
+          import os, plistlib, sys
+          path = sys.argv[1]
+          with open(path, "rb") as f:
+              info = plistlib.load(f)
+          version = os.environ["T3CODE_MOBILE_VERSION"]
+          if info["CFBundleShortVersionString"] != version:
+              info["CFBundleShortVersionString"] = version
+              with open(path, "wb") as f:
+                  plistlib.dump(info, f)
+          EOF
+          node node_modules/expo-constants/scripts/getAppConfig.js "$PWD" "$app/EXConstants.bundle" ios false production
+          echo "APP_PATH=$app" >> "$GITHUB_ENV"
+
+      - name: Package IPA
+        run: |
+          set -euo pipefail
+          read -r min_os short_version bundle_id < <(python3 - "$APP_PATH/Info.plist" <<'EOF'
+          import plistlib, sys
+          with open(sys.argv[1], "rb") as f:
+              info = plistlib.load(f)
+          print(info["MinimumOSVersion"], info["CFBundleShortVersionString"], info["CFBundleIdentifier"])
+          EOF
+          )
+          echo "bundle $bundle_id, version $short_version, minimum iOS $min_os"
+          [ "$min_os" = "17.0" ] || { echo "::error::MinimumOSVersion is $min_os, expected 17.0"; exit 1; }
+          [ "$short_version" = "$T3CODE_MOBILE_VERSION" ] \
+            || { echo "::error::app version $short_version, expected $T3CODE_MOBILE_VERSION"; exit 1; }
+          stage=$(mktemp -d)
+          mkdir "$stage/Payload"
+          cp -R "$APP_PATH" "$stage/Payload/"
+          ipa="$GITHUB_WORKSPACE/T3-Code-${RELEASE_VERSION}-ios-unsigned.ipa"
+          (cd "$stage" && zip -qry "$ipa" Payload)
+          unzip -l "$ipa" | grep -q 'Payload/[^/]*\.app/Info.plist' \
+            || { echo "::error::$ipa has no Payload/*.app/Info.plist"; exit 1; }
+          ls -lh "$ipa"
+          echo "IPA_PATH=$ipa" >> "$GITHUB_ENV"
+
+      - name: Upload IPA artifact
+        uses: actions/upload-artifact@v7
+        with:
+          name: ios17-unsigned-ipa
+          path: ${{ env.IPA_PATH }}
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Publish GitHub release
+        if: github.event_name != 'workflow_dispatch' || inputs.publish_release == true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          notes="Unsigned iOS/iPadOS 17.0+ sideload IPA (\`${RELEASE_VERSION}\`, commit \`${GITHUB_SHA:0:12}\`). Re-sign with AltStore, SideStore, or Sideloadly."
+          if gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
+            gh release upload "$RELEASE_TAG" "$IPA_PATH" --clobber
+            gh release edit "$RELEASE_TAG" --target "$GITHUB_SHA" --title "$RELEASE_NAME" --prerelease
+          else
+            gh release create "$RELEASE_TAG" "$IPA_PATH" \
+              --target "$GITHUB_SHA" \
+              --title "$RELEASE_NAME" \
+              --notes "$notes" \
+              --generate-notes \
+              --prerelease
+          fi
