@@ -43,8 +43,12 @@ defaults:
   run:
     working-directory: apps/mobile
 
-# Expo's native iOS fingerprint keys the compiled .app bundle: `native` only runs xcodebuild on
-# macOS when native code/deps change, while JS-only updates re-bundle and package on Linux in ~3 min.
+# Pipeline design for sub-10-minute builds:
+# - `fingerprint` computes Expo's native iOS hash and checks whether the compiled .app is cached.
+# - `bundle` runs JS bundling + Hermes bytecode on Linux in parallel with `native` (macOS ARM64).
+#   When the native .app is already cached (JS-only change), `bundle` packages & releases directly
+#   in ~2.5-3 min with no third job.
+# - `ipa` only runs after a fresh `native` build and needs no git checkout or Node install (~25s).
 jobs:
   fingerprint:
     name: Native fingerprint
@@ -104,7 +108,7 @@ jobs:
           hash=$(node -e "require('expo/fingerprint').createFingerprintAsync(process.cwd(), { platforms: ['ios'], silent: true }).then(f => console.log(f.hash))")
           [ -n "$hash" ] || { echo "::error::Expo returned no native fingerprint"; exit 1; }
           echo "native fingerprint: $hash"
-          echo "key=ios17-native-app-v1-$hash-${{ hashFiles('.github/workflows/ios17-unsigned.yml') }}" >> "$GITHUB_OUTPUT"
+          echo "key=ios17-native-app-v2-$hash-${{ hashFiles('.github/workflows/ios17-unsigned.yml') }}" >> "$GITHUB_OUTPUT"
 
       - name: Look up cached native app
         id: lookup
@@ -120,7 +124,7 @@ jobs:
     needs: fingerprint
     if: needs.fingerprint.outputs.saved != 'true'
     runs-on: ${{ vars.T3CODE_IOS_RUNNER || 'macos-26' }}
-    timeout-minutes: 90
+    timeout-minutes: 45
     env:
       T3CODE_MOBILE_VERSION: ${{ needs.fingerprint.outputs.app_version }}
     steps:
@@ -132,15 +136,10 @@ jobs:
             !/.repos/
           sparse-checkout-cone-mode: false
 
-      - name: Setup Vite+
+      - name: Setup dependencies
         uses: ./.github/actions/setup-ci-deps
         with:
-          install: "false"
-
-      # Installing filtered mobile deps directly on hosted macOS is faster than restoring the full store cache.
-      - name: Install mobile dependencies
-        working-directory: .
-        run: vp install --filter=@t3tools/mobile...
+          install-args: --filter=@t3tools/mobile...
 
       - name: Resolve Xcode build version
         id: xcode
@@ -157,18 +156,18 @@ jobs:
             ~/Library/Caches/CocoaPods
             ~/Library/Caches/ReactNative
             ~/.cocoapods/repos
-          key: ios-downloads-v1-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('pnpm-lock.yaml', 'pnpm-workspace.yaml', 'patches/**') }}
+          key: ios-downloads-v2-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('pnpm-lock.yaml', 'pnpm-workspace.yaml', 'patches/**') }}
           restore-keys: |
-            ios-downloads-v1-${{ runner.os }}-${{ runner.arch }}-
+            ios-downloads-v2-${{ runner.os }}-${{ runner.arch }}-
 
       - name: Cache native compilation (CAS)
         id: ios_cas
         uses: actions/cache@v6
         with:
           path: ${{ github.workspace }}/.ios-compilation-cache
-          key: ios-cas-v1-${{ runner.os }}-${{ runner.arch }}-${{ steps.xcode.outputs.build }}-${{ hashFiles('pnpm-lock.yaml', 'pnpm-workspace.yaml', 'patches/**') }}
+          key: ios-cas-v2-${{ runner.os }}-${{ runner.arch }}-${{ steps.xcode.outputs.build }}-${{ hashFiles('pnpm-lock.yaml', 'pnpm-workspace.yaml', 'patches/**') }}
           restore-keys: |
-            ios-cas-v1-${{ runner.os }}-${{ runner.arch }}-${{ steps.xcode.outputs.build }}-
+            ios-cas-v2-${{ runner.os }}-${{ runner.arch }}-${{ steps.xcode.outputs.build }}-
 
       - name: Bound compilation cache size
         if: steps.ios_cas.outputs.cache-hit != 'true'
@@ -177,7 +176,7 @@ jobs:
           [ -d "$cas" ] || exit 0
           size_mb=$(du -sm "$cas" | cut -f1)
           echo "compilation cache: ${size_mb} MB"
-          if [ "$size_mb" -gt 8192 ]; then
+          if [ "$size_mb" -gt 3072 ]; then
             echo "::notice::compilation cache is ${size_mb} MB; starting fresh"
             rm -rf "$cas"
           fi
@@ -187,7 +186,7 @@ jobs:
           vp exec expo prebuild --clean --platform ios --no-install
           (cd ios && pod install)
 
-      # Skip Metro/Hermes JS bundling here; the Linux `ipa` job always re-bundles JS into the cached .app.
+      # Skip Metro/Hermes JS bundling here; the parallel Linux `bundle` job builds it.
       - name: Build unsigned app
         run: |
           set -o pipefail
@@ -198,6 +197,7 @@ jobs:
             -parallelizeTargets -jobs "$(sysctl -n hw.ncpu)" \
             -hideShellScriptEnvironment -showBuildTimingSummary \
             SKIP_BUNDLING=1 \
+            SWIFT_ENABLE_EXPLICIT_MODULES=YES \
             COMPILATION_CACHE_ENABLE_CACHING=YES \
             COMPILATION_CACHE_CAS_PATH="$GITHUB_WORKSPACE/.ios-compilation-cache" \
             ARCHS=arm64 ONLY_ACTIVE_ARCH=YES \
@@ -226,12 +226,11 @@ jobs:
           key: ${{ needs.fingerprint.outputs.key }}
           enableCrossOsArchive: true
 
-  ipa:
-    name: Package unsigned IPA
-    needs: [fingerprint, native]
-    if: ${{ !cancelled() && needs.fingerprint.result == 'success' && (needs.native.result == 'success' || needs.native.result == 'skipped') }}
+  bundle:
+    name: Build JS bundle
+    needs: fingerprint
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    timeout-minutes: 15
     permissions:
       contents: write
     env:
@@ -239,6 +238,7 @@ jobs:
       RELEASE_VERSION: ${{ needs.fingerprint.outputs.release_version }}
       RELEASE_TAG: ${{ needs.fingerprint.outputs.release_tag }}
       RELEASE_NAME: ${{ needs.fingerprint.outputs.release_name }}
+      NODE_ENV: production
     steps:
       - name: Checkout
         uses: actions/checkout@v6
@@ -254,6 +254,90 @@ jobs:
           install-args: --filter=@t3tools/mobile...
           save-pnpm-store: "false"
 
+      - name: Cache Metro transforms
+        uses: actions/cache@v6
+        with:
+          path: /tmp/metro-cache
+          key: ios17-metro-v1-${{ hashFiles('pnpm-lock.yaml', 'apps/mobile/metro.config.js', 'apps/mobile/babel.config.js', 'apps/mobile/global.css') }}-${{ github.run_id }}
+          restore-keys: |
+            ios17-metro-v1-${{ hashFiles('pnpm-lock.yaml', 'apps/mobile/metro.config.js', 'apps/mobile/babel.config.js', 'apps/mobile/global.css') }}-
+
+      - name: Build JavaScript & Hermes bundle
+        run: |
+          set -euo pipefail
+          out="$RUNNER_TEMP/ios-bundle/payload"
+          mkdir -p "$out/EXConstants.bundle"
+          vp exec expo export:embed --entry-file "$PWD/index.ts" --platform ios --dev false \
+            --bundle-output "$RUNNER_TEMP/main.jsbundle" --assets-dest "$out" --minify false
+          hermes=$(dirname "$(node -p "require.resolve('hermes-compiler/package.json', { paths: [require('path').dirname(require.resolve('react-native/package.json'))] })")")
+          "$hermes/hermesc/linux64-bin/hermesc" -emit-binary -max-diagnostic-width=80 -O \
+            -out "$out/main.jsbundle" "$RUNNER_TEMP/main.jsbundle" 2> "$RUNNER_TEMP/hermesc.log" \
+            || { cat "$RUNNER_TEMP/hermesc.log"; exit 1; }
+          node node_modules/expo-constants/scripts/getAppConfig.js "$PWD" "$out/EXConstants.bundle" ios false production
+          cp ../../.github/scripts/package-ios17-ipa.sh "$RUNNER_TEMP/ios-bundle/package-ios17-ipa.sh"
+          cp ../../.github/scripts/publish-ios17-release.sh "$RUNNER_TEMP/ios-bundle/publish-ios17-release.sh"
+
+      - name: Upload JS bundle for native merge
+        if: needs.fingerprint.outputs.saved != 'true'
+        uses: actions/upload-artifact@v7
+        with:
+          name: ios17-js-bundle
+          path: ${{ runner.temp }}/ios-bundle
+          if-no-files-found: error
+          retention-days: 1
+
+      # Fast path: native .app is already cached, so package & publish right here (no 3rd job).
+      - name: Restore native app
+        if: needs.fingerprint.outputs.saved == 'true'
+        uses: actions/cache/restore@v6
+        with:
+          path: ${{ env.NATIVE_APP_PATH }}
+          key: ${{ needs.fingerprint.outputs.key }}
+          enableCrossOsArchive: true
+          fail-on-cache-miss: true
+
+      - name: Package IPA
+        if: needs.fingerprint.outputs.saved == 'true'
+        run: |
+          ipa="$GITHUB_WORKSPACE/T3-Code-${RELEASE_VERSION}-ios-unsigned.ipa"
+          bash "$RUNNER_TEMP/ios-bundle/package-ios17-ipa.sh" \
+            "$PWD/build/Build/Products/Release-iphoneos" \
+            "$RUNNER_TEMP/ios-bundle/payload" \
+            "$ipa"
+          echo "IPA_PATH=$ipa" >> "$GITHUB_ENV"
+
+      - name: Upload IPA artifact
+        if: needs.fingerprint.outputs.saved == 'true'
+        uses: actions/upload-artifact@v7
+        with:
+          name: ios17-unsigned-ipa
+          path: ${{ env.IPA_PATH }}
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Publish GitHub release
+        if: needs.fingerprint.outputs.saved == 'true' && (github.event_name != 'workflow_dispatch' || inputs.publish_release == true)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash "$RUNNER_TEMP/ios-bundle/publish-ios17-release.sh" "$IPA_PATH"
+
+  ipa:
+    name: Package unsigned IPA
+    needs: [fingerprint, native, bundle]
+    if: ${{ !cancelled() && needs.native.result == 'success' && needs.bundle.result == 'success' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    defaults:
+      run:
+        working-directory: .
+    env:
+      T3CODE_MOBILE_VERSION: ${{ needs.fingerprint.outputs.app_version }}
+      RELEASE_VERSION: ${{ needs.fingerprint.outputs.release_version }}
+      RELEASE_TAG: ${{ needs.fingerprint.outputs.release_tag }}
+      RELEASE_NAME: ${{ needs.fingerprint.outputs.release_name }}
+    steps:
       - name: Restore native app
         uses: actions/cache/restore@v6
         with:
@@ -262,57 +346,19 @@ jobs:
           enableCrossOsArchive: true
           fail-on-cache-miss: true
 
-      - name: Refresh JavaScript bundle
-        env:
-          NODE_ENV: production
-        run: |
-          set -euo pipefail
-          products="$PWD/build/Build/Products/Release-iphoneos"
-          app=$(find "$products" -maxdepth 1 -name '*.app' | head -1)
-          [ -n "$app" ] || { echo "::error::the saved native app is missing"; exit 1; }
-          rm -rf "$app/assets" "$app/main.jsbundle"
-          vp exec expo export:embed --entry-file "$PWD/index.ts" --platform ios --dev false --reset-cache \
-            --bundle-output "$products/main.jsbundle" --assets-dest "$app" --minify false
-          hermes=$(dirname "$(node -p "require.resolve('hermes-compiler/package.json', { paths: [require('path').dirname(require.resolve('react-native/package.json'))] })")")
-          "$hermes/hermesc/linux64-bin/hermesc" -emit-binary -max-diagnostic-width=80 -O \
-            -out "$app/main.jsbundle" "$products/main.jsbundle" 2> "$RUNNER_TEMP/hermesc.log" \
-            || { cat "$RUNNER_TEMP/hermesc.log"; exit 1; }
-          python3 - "$app/Info.plist" <<'EOF'
-          import os, plistlib, sys
-          path = sys.argv[1]
-          with open(path, "rb") as f:
-              info = plistlib.load(f)
-          version = os.environ["T3CODE_MOBILE_VERSION"]
-          if info["CFBundleShortVersionString"] != version:
-              info["CFBundleShortVersionString"] = version
-              with open(path, "wb") as f:
-                  plistlib.dump(info, f)
-          EOF
-          node node_modules/expo-constants/scripts/getAppConfig.js "$PWD" "$app/EXConstants.bundle" ios false production
-          echo "APP_PATH=$app" >> "$GITHUB_ENV"
+      - name: Download JS bundle
+        uses: actions/download-artifact@v7
+        with:
+          name: ios17-js-bundle
+          path: ${{ runner.temp }}/ios-bundle
 
       - name: Package IPA
         run: |
-          set -euo pipefail
-          read -r min_os short_version bundle_id < <(python3 - "$APP_PATH/Info.plist" <<'EOF'
-          import plistlib, sys
-          with open(sys.argv[1], "rb") as f:
-              info = plistlib.load(f)
-          print(info["MinimumOSVersion"], info["CFBundleShortVersionString"], info["CFBundleIdentifier"])
-          EOF
-          )
-          echo "bundle $bundle_id, version $short_version, minimum iOS $min_os"
-          [ "$min_os" = "17.0" ] || { echo "::error::MinimumOSVersion is $min_os, expected 17.0"; exit 1; }
-          [ "$short_version" = "$T3CODE_MOBILE_VERSION" ] \
-            || { echo "::error::app version $short_version, expected $T3CODE_MOBILE_VERSION"; exit 1; }
-          stage=$(mktemp -d)
-          mkdir "$stage/Payload"
-          cp -R "$APP_PATH" "$stage/Payload/"
           ipa="$GITHUB_WORKSPACE/T3-Code-${RELEASE_VERSION}-ios-unsigned.ipa"
-          (cd "$stage" && zip -qry "$ipa" Payload)
-          unzip -l "$ipa" | grep -q 'Payload/[^/]*\.app/Info.plist' \
-            || { echo "::error::$ipa has no Payload/*.app/Info.plist"; exit 1; }
-          ls -lh "$ipa"
+          bash "$RUNNER_TEMP/ios-bundle/package-ios17-ipa.sh" \
+            "apps/mobile/build/Build/Products/Release-iphoneos" \
+            "$RUNNER_TEMP/ios-bundle/payload" \
+            "$ipa"
           echo "IPA_PATH=$ipa" >> "$GITHUB_ENV"
 
       - name: Upload IPA artifact
@@ -327,17 +373,4 @@ jobs:
         if: github.event_name != 'workflow_dispatch' || inputs.publish_release == true
         env:
           GH_TOKEN: ${{ github.token }}
-        run: |
-          set -euo pipefail
-          notes="Unsigned iOS/iPadOS 17.0+ sideload IPA (\`${RELEASE_VERSION}\`, commit \`${GITHUB_SHA:0:12}\`). Re-sign with AltStore, SideStore, or Sideloadly."
-          if gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
-            gh release upload "$RELEASE_TAG" "$IPA_PATH" --clobber
-            gh release edit "$RELEASE_TAG" --target "$GITHUB_SHA" --title "$RELEASE_NAME" --prerelease
-          else
-            gh release create "$RELEASE_TAG" "$IPA_PATH" \
-              --target "$GITHUB_SHA" \
-              --title "$RELEASE_NAME" \
-              --notes "$notes" \
-              --generate-notes \
-              --prerelease
-          fi
+        run: bash "$RUNNER_TEMP/ios-bundle/publish-ios17-release.sh" "$IPA_PATH"
