@@ -9,7 +9,7 @@ import {
   type StaticScreenProps,
 } from "@react-navigation/native";
 import { useGT, useMessages } from "gt-react-native";
-import { type ReactNode, use, useEffect, useId, useMemo, useState } from "react";
+import { type ReactNode, useEffect, useId, useMemo, useState } from "react";
 import { Platform, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Svg, { Defs, LinearGradient, Rect, Stop } from "react-native-svg";
@@ -63,7 +63,7 @@ import {
 } from "../layout/AdaptiveWorkspaceLayout";
 import { useAppearancePreferences } from "../settings/appearance/AppearancePreferencesProvider";
 import { fileReturnToThreadAction } from "../threads/thread-inspector-navigation";
-import { FilePreviewCloseContext, FilePreviewExpandContext } from "./file-preview-presentation";
+import { useFilePreviewExpandActions } from "./file-preview-presentation";
 import { FilePreviewLoading, FilePreviewNotice } from "./FilePreviewFeedback";
 import { FileMarkdownPreview } from "./FileMarkdownPreview";
 import { FileTreeBrowser } from "./FileTreeBrowser";
@@ -105,22 +105,10 @@ function FilesBrowserHeader(props: {
   readonly onRefresh: () => void;
   readonly onBack: () => void;
 }) {
-  const closePreview = use(FilePreviewCloseContext);
   const gt = useGT();
   return (
     <AppBar
       title={gt({ context: "screen title, workspace files" })`Files`}
-      actions={
-        closePreview
-          ? [
-              {
-                accessibilityLabel: gt`Close`,
-                icon: "xmark",
-                onPress: closePreview,
-              },
-            ]
-          : undefined
-      }
       subtitle={props.projectName}
       onBack={props.onBack}
       hideBottomBorder
@@ -155,8 +143,7 @@ function FileHeader(props: {
   const { toggleAuxiliaryPane } = useAdaptiveWorkspaceLayout();
   const gt = useGT();
   const { panes } = useWorkspacePaneState();
-  const expandPreview = use(FilePreviewExpandContext);
-  const closePreview = use(FilePreviewCloseContext);
+  const expandActions = useFilePreviewExpandActions();
   const modes = props.actions.filter(({ inline }) => inline);
   return (
     <AppBar
@@ -174,24 +161,7 @@ function FileHeader(props: {
           : undefined
       }
       actions={[
-        ...(closePreview
-          ? [
-              {
-                accessibilityLabel: gt`Close`,
-                icon: "xmark" as const,
-                onPress: closePreview,
-              },
-            ]
-          : []),
-        ...(expandPreview
-          ? [
-              {
-                accessibilityLabel: gt`Expand`,
-                icon: "arrow.up.left.and.arrow.down.right" as const,
-                onPress: expandPreview,
-              },
-            ]
-          : []),
+        ...expandActions,
         ...(props.fileInspectorSupported
           ? [
               {

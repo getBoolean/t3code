@@ -325,7 +325,9 @@ export function markdownHtmlContent(
     if (part) result.push(part);
   };
   const emphasisText = (text: string) =>
-    /(?:^|\s)(?:\*{1,2}|_{1,2})$/.test(result.at(-1) ?? "") ? text.replace(/^[ \t]+/, "") : text;
+    /(?:^|[\s([{"'“‘])(?:\*{1,3}|_{1,3})$/.test(result.at(-1) ?? "")
+      ? text.replace(/^[ \t]+/, "")
+      : text;
   let end = 0;
   for (const match of tags) {
     const text = emphasisText(content.slice(end, match.index));
@@ -846,6 +848,7 @@ export function markdownWithSubagentLinks(
         : subagent.childThreadId,
     );
   }
+  if (targets.size === 0) return markdown;
   const edits: MarkdownEdit[] = [];
   const visit = (node: MarkdownNode) => {
     if (node.type === "link") {

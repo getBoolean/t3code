@@ -242,7 +242,11 @@ function NativeHeaderToolbarRoot(props: {
   const committedHandlers = useRef(new Map<string, () => void>());
   const { items, handlers } = useMemo(() => {
     const handlers = new Map<string, () => void>();
-    const register: RegisterHandler = (handler, key) => {
+    const counts = new Map<string, number>();
+    const register: RegisterHandler = (handler, baseKey) => {
+      const count = (counts.get(baseKey) ?? 0) + 1;
+      counts.set(baseKey, count);
+      const key = count === 1 ? baseKey : `${baseKey}#${count}`;
       handlers.set(key, typeof handler === "function" ? (handler as () => void) : () => undefined);
       return () => committedHandlers.current.get(key)?.();
     };
