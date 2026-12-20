@@ -8,11 +8,13 @@ public class T3VoiceTranscriptionModule: Module {
 
     Function("isAppleSpeechAvailable") {
       if #available(iOS 26, *) { return AppleSpeechEngine.isAvailable }
-      return false
+      return LegacyAppleSpeechEngine.isAvailable
     }
 
     AsyncFunction("prepareAppleSpeech") { (locale: String) async throws -> String? in
-      guard #available(iOS 26, *) else { throw CocoaError(.featureUnsupported) }
+      guard #available(iOS 26, *) else {
+        return try await LegacyAppleSpeechEngine.prepare(locale)
+      }
       do {
         return try await AppleSpeechEngine.prepare(locale)
       } catch AppleSpeechEngine.Failure.unsupportedLocale {
@@ -21,7 +23,9 @@ public class T3VoiceTranscriptionModule: Module {
     }
 
     AsyncFunction("transcribeWithAppleSpeech") { (uri: URL, locale: String) async throws -> String in
-      guard #available(iOS 26, *) else { throw CocoaError(.featureUnsupported) }
+      guard #available(iOS 26, *) else {
+        return try await LegacyAppleSpeechEngine.transcribe(locale, file: uri)
+      }
       return try await AppleSpeechEngine.transcribe(locale, file: uri)
     }
 
