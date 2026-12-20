@@ -24,12 +24,12 @@ post_integrate do |installer|
           exit 0
         fi
         python3 "\${SRCROOT}/../scripts/rebind-ios17-rndeps.py" "$BIN"
-        if [ "\${CODE_SIGNING_ALLOWED:-NO}" = "YES" ]; then
-          if [ -n "\${EXPANDED_CODE_SIGN_IDENTITY:-}" ]; then
-            /usr/bin/codesign --force --sign "\${EXPANDED_CODE_SIGN_IDENTITY}" --preserve-metadata=identifier,entitlements "$BIN"
-          else
-            /usr/bin/codesign --force --sign - "$BIN"
-          fi
+        # ReactNativeDependencies ships ad-hoc signed; always refresh the signature after patching
+        # so arm64 simulators and sideload re-signers never see an invalidated code directory.
+        if [ "\${CODE_SIGNING_ALLOWED:-NO}" = "YES" ] && [ -n "\${EXPANDED_CODE_SIGN_IDENTITY:-}" ]; then
+          /usr/bin/codesign --force --sign "\${EXPANDED_CODE_SIGN_IDENTITY}" --preserve-metadata=identifier,entitlements "$BIN"
+        else
+          /usr/bin/codesign --force --sign - "$BIN"
         fi
       SH
       changed = true
