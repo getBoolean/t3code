@@ -323,7 +323,9 @@ export function markdownHtmlContent(
     if (part) result.push(part);
   };
   const emphasisText = (text: string) =>
-    /(?:^|\s)(?:\*{1,2}|_{1,2})$/.test(result.at(-1) ?? "") ? text.replace(/^[ \t]+/, "") : text;
+    /(?:^|[\s([{"'“‘])(?:\*{1,3}|_{1,3})$/.test(result.at(-1) ?? "")
+      ? text.replace(/^[ \t]+/, "")
+      : text;
   let end = 0;
   for (const match of tags) {
     const text = emphasisText(content.slice(end, match.index));
