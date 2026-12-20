@@ -137,10 +137,9 @@ export function isMarkdownPreviewFile(path: string): boolean {
 }
 
 export function isDownloadOnlyFile(path: string): boolean {
-  const name = path.split(/[?#]/, 1)[0] ?? "";
   return (
-    binaryPreviewKind({ name }) !== null ||
-    /\.(ipa|apk|aab|dmg|pkg|exe|msi|7z|rar|xz|bz2|zst|iso)$/i.test(name)
+    binaryPreviewKind({ name: path }) !== null ||
+    /\.(ipa|apk|aab|dmg|pkg|exe|msi|7z|rar|xz|bz2|zst|iso)$/i.test(path)
   );
 }
 
