@@ -831,6 +831,7 @@ export function markdownWithSubagentLinks(
         : subagent.childThreadId,
     );
   }
+  if (targets.size === 0) return markdown;
   const edits: MarkdownEdit[] = [];
   const visit = (node: MarkdownNode) => {
     if (node.type === "link") {

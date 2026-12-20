@@ -224,7 +224,7 @@ export function useLiveThreadLinkLabels(
   const resolve = useMessages();
   const gt = useGT();
   const subagents = useAtomValue(
-    parent && markdown.includes("/root/")
+    parent && (markdown.includes("/root/") || hasThreadLinks(markdown))
       ? threadLinkSubagentsAtom(threadKey(parent))
       : EMPTY_SUBAGENTS_ATOM,
   );
