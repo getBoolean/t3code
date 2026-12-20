@@ -31,6 +31,17 @@ export function nativePullRequestDestination(
   };
 }
 
+export function iosPullRequestNavigationAction(
+  params: NonNullable<ReturnType<typeof nativePullRequestDestination>>,
+  isPad: boolean,
+  replace = false,
+) {
+  const payload = { name: "PullRequest", params };
+  if (replace) return { type: "REPLACE" as const, payload };
+  if (isPad) return { type: "NAVIGATE" as const, payload: { ...payload, pop: true } };
+  return { type: "PUSH" as const, payload };
+}
+
 /**
  * The pull request an issue link may name instead, on a host that numbers both in one sequence
  * and writes every `#12` through its issue route. Null elsewhere. Only a candidate to read.
