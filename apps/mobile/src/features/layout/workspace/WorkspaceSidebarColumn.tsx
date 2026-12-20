@@ -2,6 +2,8 @@ import { useMessages } from "gt-react-native";
 import type { ReactNode } from "react";
 import { StyleSheet, View } from "react-native";
 
+import { useControlTheme } from "../../../components/ui/useControlTheme";
+import { NATIVE_LIQUID_GLASS_SUPPORTED } from "../../../native/native-glass";
 import { StandaloneStack } from "../nested-stacks";
 import { pageRoute } from "../route-options";
 import { getCompactBrandHeaderOptions } from "./brand-header-options";
@@ -12,9 +14,14 @@ export function WorkspaceSidebarColumn(props: {
   readonly children: ReactNode;
 }) {
   const m = useMessages();
+  const { colors } = useControlTheme();
   const options = {
     ...pageRoute(),
     ...getCompactBrandHeaderOptions({ fontSize: 18, fontWeight: "800" }, m),
+    headerTintColor: colors["--color-primary"],
+    ...(NATIVE_LIQUID_GLASS_SUPPORTED
+      ? {}
+      : { headerStyle: { backgroundColor: colors["--color-drawer"] } }),
   };
   return (
     <View

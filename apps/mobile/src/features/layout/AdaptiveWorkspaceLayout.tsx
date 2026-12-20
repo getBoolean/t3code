@@ -610,7 +610,10 @@ function AdaptiveWorkspaceLayoutContent(
       setFileInspectorPreferredVisible(false);
       setInspectorSheetRoute(null);
       if (layout.variant === "medium") setPrimarySidebarVisible(false);
-      workspace?.dispatch({ type: "select", tab: workspaceTabOf(detail.name) });
+      (workspace?.dispatch ?? sidebarFooter.dispatch)({
+        type: "select",
+        tab: workspaceTabOf(detail.name),
+      });
       // A chat the user selects is theirs, also when the app had reopened that same chat.
       if (detail.name === "Thread") markWorkspaceThreadReopened(undefined);
       startOpeningDetail(detail);
@@ -678,6 +681,7 @@ function AdaptiveWorkspaceLayoutContent(
     });
     // Without a project the draft would only push the picker over itself a frame later; open it directly.
     if (destination.draft.projectId === undefined) {
+      (workspace?.dispatch ?? sidebarFooter.dispatch)({ type: "select", tab: "threads" });
       navigation.dispatch(CommonActions.navigate("NewTaskProject"));
       return;
     }

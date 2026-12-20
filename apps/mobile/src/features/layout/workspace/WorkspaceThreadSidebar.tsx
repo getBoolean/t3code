@@ -5,6 +5,7 @@ import type {
 import { EnvironmentId, ThreadId } from "@t3tools/contracts";
 import { useNavigation, useNavigationState } from "@react-navigation/native";
 import { use } from "react";
+import { Platform } from "react-native";
 
 import { scopedThreadKey } from "../../../lib/scopedEntities";
 import { uuidv4 } from "../../../lib/uuid";
@@ -61,7 +62,7 @@ export function WorkspaceThreadSidebar() {
       visible={panes.primarySidebarVisible && tabActive}
       onRequestVisibility={revealPrimarySidebar}
       selectedThreadKey={selectedThread}
-      onOpenSettings={() => openWorkspaceTab("settings")}
+      onOpenSettings={Platform.OS === "ios" ? undefined : () => openWorkspaceTab("settings")}
       onOpenEnvironmentSettings={() => openSettings(navigation, "SettingsEnvironments")}
       onNewThreadInProject={(project: EnvironmentProject) =>
         selectThreadRoute({
