@@ -38,6 +38,7 @@ import { filePreviewDelimiter, parseDelimitedPreview } from "@t3tools/shared/del
 import { DelimitedFilePreview } from "./DelimitedFilePreview";
 import { AudioFilePreview } from "./AudioFilePreview";
 import { EpubFilePreview } from "./EpubFilePreview";
+import { Button } from "../../components/ui/Button";
 import { EmptyState } from "../../components/ui/EmptyState";
 import { FilePreviewModal, type FilePreviewSource } from "../../components/ui/FilePreviewModal";
 import { LoadingScreen } from "../../components/LoadingScreen";
@@ -88,6 +89,7 @@ import {
   resolveWorkspaceFilePath,
   resolveWorkspaceRelativeFilePath,
   isAudioPreviewFile,
+  isDownloadOnlyFile,
   isMarkdownPreviewFile,
   isSvgImagePreviewFile,
   isVideoPreviewFile,
@@ -258,6 +260,8 @@ function FileContent(props: {
     readonly gesture: "tap" | "longPress";
   }) => void;
   readonly onRefresh?: () => Promise<void> | void;
+  readonly onShare: () => void;
+  readonly sharing: boolean;
 }) {
   const gt = useGT();
   // Reopening a mutable host file must not reuse a poster from an earlier visit.
@@ -276,6 +280,26 @@ function FileContent(props: {
     isAudioFile ||
     isEpubFile ||
     (props.activeMode === "preview" && (isImageFile || isBrowserFile));
+
+  if (isDownloadOnlyFile(props.relativePath)) {
+    return (
+      <View className="flex-1 items-center justify-center bg-sheet px-6">
+        <EmptyState
+          title={basename(props.relativePath)}
+          detail={gt`No app on this device can show this format. Save or share it to open it elsewhere.`}
+          action={
+            <Button
+              label={gt`Save or share`}
+              icon="square.and.arrow.up"
+              loading={props.sharing}
+              disabled={!props.mediaSource}
+              onPress={props.onShare}
+            />
+          }
+        />
+      </View>
+    );
+  }
 
   if (needsAssetUrl && props.previewFailure !== null) {
     return (
@@ -807,22 +831,31 @@ export function ThreadFileScreen(props: ThreadFileRouteScreenProps) {
   const fileContents = fullText ?? fileData?.contents ?? decodedText?.text ?? null;
   const fileTruncated =
     (fileData?.truncated === true && fullText === null) || decodedText?.truncated === true;
+  const isDownloadFile = relativePath !== null && isDownloadOnlyFile(relativePath);
+  const fileResource: AssetResource | null =
+    isDownloadFile && targetPath !== null && relativePath !== null
+      ? threadId !== null
+        ? { _tag: "media-file", threadId, path: targetPath, disposition: "attachment" }
+        : cwd !== null
+          ? { _tag: "draft-workspace-file", cwd, path: relativePath, disposition: "attachment" }
+          : null
+      : assetPreview.resource;
   const mediaSource: MediaActionsSource | undefined =
     environmentId !== null &&
     relativePath !== null &&
-    assetPreview.resource !== null &&
-    "path" in assetPreview.resource &&
-    typeof assetPreview.resource.path === "string" &&
-    (isImageFile || isVideoFile)
+    fileResource !== null &&
+    "path" in fileResource &&
+    typeof fileResource.path === "string" &&
+    (isImageFile || isVideoFile || isDownloadFile)
       ? {
-          reference: mediaFileReference(assetPreview.resource.path, cwd),
+          reference: mediaFileReference(fileResource.path, cwd),
           name: basename(relativePath),
           mimeType:
             mediaMimeTypeFromExtension(relativePath.slice(relativePath.lastIndexOf("."))) ??
             "application/octet-stream",
           environmentId,
           ...(threadId === null ? {} : { threadId }),
-          resource: assetPreview.resource,
+          resource: fileResource,
         }
       : undefined;
   const mediaActions = useMediaActions(mediaSource);
@@ -986,7 +1019,7 @@ export function ThreadFileScreen(props: ThreadFileRouteScreenProps) {
             onPress: () => setModeOverride({ path: relativePath, mode: "source" }),
           } as const)
         : null,
-      resolvedActiveMode === "source"
+      resolvedActiveMode === "source" && !isDownloadFile
         ? ({
             id: "word-wrap",
             title: appearance.codeWordBreak ? gt`Disable word wrap` : gt`Enable word wrap`,
@@ -1213,6 +1246,8 @@ export function ThreadFileScreen(props: ThreadFileRouteScreenProps) {
           onRetryPreview={handleRetryPreview}
           videoSource={videoSource}
           mediaSource={mediaSource}
+          onShare={() => void mediaActions.share()}
+          sharing={mediaActions.sharing}
           resolveVideoUri={assetPreview.refresh}
           fileContents={fileContents}
           fileError={decodedTextPending ? null : fileQuery.error}
