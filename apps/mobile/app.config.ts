@@ -466,8 +466,6 @@ const config: ExpoConfig = {
         },
         ios: {
           deploymentTarget: "17.0",
-          // Prebuilt ReactNativeDependencies links folly's exception refcounts against iOS 18's libc++.
-          buildReactNativeFromSource: true,
           // AppCheckCore 11.3+ includes Swift and needs module maps for these Objective-C dependencies.
           extraPods: [
             { name: "GoogleUtilities", modular_headers: true },
@@ -492,6 +490,7 @@ const config: ExpoConfig = {
     "./plugins/withAndroidTabletOrientation.cjs",
     "./plugins/withAndroidFreshLaunchIntent.cjs",
     ...(isIosPersonalTeamBuild ? ["./plugins/withoutIosPersonalTeamCapabilities.cjs"] : []),
+    "./plugins/withIos17PrebuiltRebind.cjs",
   ],
   extra: {
     appVariant: APP_VARIANT,
