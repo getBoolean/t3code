@@ -133,7 +133,7 @@ interface ThreadNavigationSidebarProps {
   readonly width: number;
   readonly visible: boolean;
   readonly selectedThreadKey: string | null;
-  readonly onOpenSettings: () => void;
+  readonly onOpenSettings?: (() => void) | undefined;
   readonly onOpenEnvironmentSettings: () => void;
   readonly onNewThreadOnBranch: (thread: EnvironmentThreadShell) => void;
   readonly onNewThreadInProject: (project: EnvironmentProject) => void;
@@ -855,7 +855,7 @@ function ThreadNavigationSidebarPane(props: ThreadNavigationSidebarProps) {
     return (
       <>
         {header}
-        <View ref={bindContainer} className="flex-1">
+        <View ref={bindContainer} className="flex-1 bg-drawer">
           <SwipeableScrollGateProvider enabled={swipeEnabled}>
             <GestureDetector gesture={sidebarScrollGesture}>
               <AnimatedLegendList
@@ -891,7 +891,7 @@ function ThreadNavigationSidebarPane(props: ThreadNavigationSidebarProps) {
                 recycleItems
                 scrollEventThrottle={16}
                 showsVerticalScrollIndicator={false}
-                style={styles.threadList}
+                style={[styles.threadList, { backgroundColor: drawerColor }]}
                 ListEmptyComponent={listEmpty}
               />
             </GestureDetector>

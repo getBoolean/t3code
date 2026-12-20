@@ -4,7 +4,7 @@ import type { EnvironmentId } from "@t3tools/contracts";
 import { AppBar } from "../../components/ui/AppBar";
 import { ScreenContent } from "../../components/ui/ScreenContent";
 import { useGT, useMessages } from "gt-react-native";
-import { useState } from "react";
+import { use, useState } from "react";
 import { SheetPane } from "../../components/ui/SheetPane";
 
 import { useEnvironmentQuery } from "../../state/query";
@@ -13,6 +13,8 @@ import { useAppearancePreferences } from "../settings/appearance/AppearancePrefe
 import { FileTreeBrowser } from "./FileTreeBrowser";
 import { useFileTreeEntries } from "./useFileTreeEntries";
 import { preloadWorkspaceFileContents } from "./preload-workspace-file";
+import { InspectorCloseContext } from "../layout/inspector-bar-store";
+import { InspectorSheetContext } from "../layout/workspace-inspector-sheet";
 
 export function ThreadFileNavigatorPane(props: {
   readonly cwd: string;
@@ -27,6 +29,8 @@ export function ThreadFileNavigatorPane(props: {
   const [search, setSearch] = useState({ workspaceKey, query: "" });
   const searchQuery = search.workspaceKey === workspaceKey ? search.query : "";
   const setSearchQuery = (query: string) => setSearch({ workspaceKey, query });
+  const closeInspector = use(InspectorCloseContext);
+  const closeSheet = use(InspectorSheetContext);
   const { themeAppearance: highlightTheme } = useAppearancePreferences();
   const messages = useMessages();
   const fileAccessSession = useEnvironmentQuery(
@@ -89,16 +93,18 @@ export function ThreadFileNavigatorPane(props: {
 
   return (
     <SheetPane>
-      <AppBar
-        title={gt({ context: "screen title, workspace files" })`Files`}
-        subtitle={props.projectName}
-        search={{
-          value: searchQuery,
-          onChangeText: setSearchQuery,
-          placeholder: gt`Search files`,
-        }}
-        refresh={{ accessibilityLabel: gt`Refresh files`, onPress: entriesQuery.refresh }}
-      />
+      <InspectorCloseContext value={closeSheet ? closeInspector : null}>
+        <AppBar
+          title={gt({ context: "screen title, workspace files" })`Files`}
+          subtitle={props.projectName}
+          search={{
+            value: searchQuery,
+            onChangeText: setSearchQuery,
+            placeholder: gt`Search files`,
+          }}
+          refresh={{ accessibilityLabel: gt`Refresh files`, onPress: entriesQuery.refresh }}
+        />
+      </InspectorCloseContext>
       <ScreenContent insetHorizontal>{fileTree}</ScreenContent>
     </SheetPane>
   );

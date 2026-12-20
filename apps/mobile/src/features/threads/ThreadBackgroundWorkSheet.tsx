@@ -42,6 +42,7 @@ import { useSubagentElapsed } from "./ThreadAgentsSheet";
 import { resolveSubagentRowPresentation } from "./threadAgentsPresentation";
 import { ThreadCommandOutput, useCommandOutputStreaming } from "./thread-command-output";
 import { CommandCodeText } from "./thread-work-log";
+import { useOpenThreadInspector } from "./thread-inspector-navigation";
 import { useOpenLinkedThreadRead } from "./useOpenLinkedThread";
 
 function AgentElapsed({ subagent }: { subagent: Parameters<typeof useSubagentElapsed>[0] }) {
@@ -55,6 +56,7 @@ type BackgroundWorkTarget = { readonly environmentId: EnvironmentId; readonly th
 
 export function ThreadBackgroundWorkSheet({ route }: StaticScreenProps<BackgroundWorkTarget>) {
   const navigation = useNavigation();
+  const openInspector = useOpenThreadInspector();
   const openLinkedRead = useOpenLinkedThreadRead();
   const insets = useSafeAreaInsets();
   const gt = useGT();
@@ -119,6 +121,15 @@ export function ThreadBackgroundWorkSheet({ route }: StaticScreenProps<Backgroun
     void Haptics.selectionAsync();
     if (child.linked !== undefined) {
       openLinkedRead(child, child.linked, title, { source: target, replace: true });
+      return;
+    }
+    if (
+      openInspector(target, {
+        type: "thread",
+        environmentId: child.environmentId,
+        threadId: child.threadId,
+      })
+    ) {
       return;
     }
     navigation.dispatch(

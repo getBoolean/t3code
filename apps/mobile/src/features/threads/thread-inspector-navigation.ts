@@ -51,21 +51,32 @@ export function useOpenThreadInspector() {
   };
 }
 
-/** A file opened from a thread preview belongs to the split already under the file stack. */
+/** A file opened from a thread or thread preview belongs to the route already under the file stack. */
 export function fileReturnToThreadAction(
   state: NavigationState | undefined,
   thread: { readonly environmentId: string; readonly threadId: string },
 ) {
   if (state) {
     let index = state.index;
-    while (state.routes[index]?.name === "ThreadFile") index--;
+    while (
+      state.routes[index]?.name === "ThreadFile" ||
+      state.routes[index]?.name === "ThreadFiles"
+    )
+      index--;
     const host = state.routes[index];
     if (host?.name === "Thread" && index < state.index) {
-      const { inspector } = (host.params ?? {}) as { inspector?: ThreadInspectorTarget };
+      const { environmentId, threadId, inspector } = (host.params ?? {}) as {
+        environmentId?: string;
+        threadId?: string;
+        inspector?: ThreadInspectorTarget;
+      };
       if (
-        inspector?.type === "thread" &&
-        inspector.environmentId === thread.environmentId &&
-        inspector.threadId === thread.threadId
+        (environmentId === thread.environmentId &&
+          threadId === thread.threadId &&
+          inspector === undefined) ||
+        (inspector?.type === "thread" &&
+          inspector.environmentId === thread.environmentId &&
+          inspector.threadId === thread.threadId)
       ) {
         // Not `pop`: the file screen's text-selection guard re-dispatches only non-back actions.
         return StackActions.popTo("Thread", undefined, { merge: true });

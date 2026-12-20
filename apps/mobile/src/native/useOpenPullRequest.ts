@@ -1,10 +1,12 @@
 import { useNavigation, useRoute, StackActions } from "@react-navigation/native";
 import { isStandaloneIssueLink, resolveIssueLinkTarget } from "@t3tools/client-runtime/issue-links";
 import {
+  iosPullRequestNavigationAction,
   nativePullRequestDestination,
   pullRequestCandidateForIssueLink,
 } from "../lib/pullRequestNavigation";
 import { isAtomCommandInterrupted } from "@t3tools/client-runtime/state/runtime";
+import { Platform } from "react-native";
 import { EnvironmentId, ThreadId } from "@t3tools/contracts";
 import { useProjects, useThreadShell } from "../state/entities";
 import { tryOpenWebLink } from "../lib/openExternalUrl";
@@ -14,6 +16,7 @@ import { issueTrackerEnvironment } from "../state/issueTrackers";
 import { composerPullRequests } from "../state/pull-requests";
 import { useAtomQueryRunner } from "../state/use-atom-query-runner";
 import { withKnownPullRequestSummary } from "../state/use-thread-pr";
+import { useDeviceType } from "./native-layout-metrics";
 
 let linkNavigationId = 0;
 const nextLinkNavigationId = () => ++linkNavigationId;
@@ -31,6 +34,7 @@ type PullRequestContext = { readonly environmentId: string; readonly projectId: 
 export function useNavigateToPullRequest(options?: { readonly replace?: boolean }) {
   const navigation = useNavigation();
   const projects = useProjects();
+  const deviceType = useDeviceType();
   const replace = options?.replace;
   const readPreview = useAtomQueryRunner(composerPullRequests.preview, {
     reportFailure: false,
@@ -81,8 +85,8 @@ export function useNavigateToPullRequest(options?: { readonly replace?: boolean 
               ? { navigationUrl: candidate.navigationUrl, navigationId: nextLinkNavigationId() }
               : {}),
           });
-          if (replace) navigation.dispatch(StackActions.replace("PullRequest", params));
-          else navigation.dispatch(StackActions.push("PullRequest", params));
+          const isPad = deviceType === "pad" && Platform.OS === "ios";
+          navigation.dispatch(iosPullRequestNavigationAction(params, isPad, replace));
           return true;
         }
         // A dropped connection says nothing about what the link names; the browser knows.
@@ -105,8 +109,8 @@ export function useNavigateToPullRequest(options?: { readonly replace?: boolean 
       ...destination,
       ...(destination.navigationUrl ? { navigationId: nextLinkNavigationId() } : {}),
     });
-    if (replace) navigation.dispatch(StackActions.replace("PullRequest", params));
-    else navigation.dispatch(StackActions.push("PullRequest", params));
+    const isPad = deviceType === "pad" && Platform.OS === "ios";
+    navigation.dispatch(iosPullRequestNavigationAction(params, isPad, replace));
     return true;
   };
 }

@@ -7,7 +7,7 @@ import {
 } from "@t3tools/client-runtime/state/attachments";
 import { useFormattingLocale } from "../../i18n/formattingLocale";
 import { msg, useGT, useMessages } from "gt-react-native";
-import { useRef, useState } from "react";
+import { use, useRef, useState } from "react";
 import { View } from "react-native";
 
 import { AppBar, type AppBarMenu } from "../../components/ui/AppBar";
@@ -24,6 +24,7 @@ import { useRefreshAssetUrl } from "../../state/assets";
 import { scopedThreadKey } from "../../lib/scopedEntities";
 import { useAppearancePreferences } from "../settings/appearance/AppearancePreferencesProvider";
 import { isZipFile, ZipArchiveView } from "./ZipArchiveView";
+import { FilePreviewCloseContext, FilePreviewExpandContext } from "./file-preview-presentation";
 import { AttachmentDocumentBody, nativeViewerKind } from "./AttachmentDocumentBody";
 
 export type AttachmentFileRouteParams = {
@@ -40,6 +41,8 @@ export type AttachmentFileRouteParams = {
 type AttachmentFileScreenProps = StaticScreenProps<AttachmentFileRouteParams>;
 
 export function AttachmentFileScreen(props: AttachmentFileScreenProps) {
+  const expandPreview = use(FilePreviewExpandContext);
+  const closePreview = use(FilePreviewCloseContext);
   const navigation = useNavigation();
   const gt = useGT();
   const messages = useMessages();
@@ -263,6 +266,26 @@ export function AttachmentFileScreen(props: AttachmentFileScreenProps) {
         title={voiceMessageDuration({ ...params, sizeBytes }) === null ? params.name : gt`Audio`}
         subtitle={subtitle}
         onBack={handleBack}
+        actions={[
+          ...(closePreview
+            ? [
+                {
+                  accessibilityLabel: gt`Close`,
+                  icon: "xmark" as const,
+                  onPress: closePreview,
+                },
+              ]
+            : []),
+          ...(expandPreview
+            ? [
+                {
+                  accessibilityLabel: gt`Expand`,
+                  icon: "arrow.up.left.and.arrow.down.right" as const,
+                  onPress: expandPreview,
+                },
+              ]
+            : []),
+        ]}
         menus={[fileMenu]}
       />
       <AttachmentDocumentBody

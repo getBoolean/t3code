@@ -53,7 +53,8 @@ import {
 import { ArchivedThreadsRouteScreen } from "./features/archive/ArchivedThreadsRouteScreen";
 import { ConnectOnboardingRouteScreen } from "./features/cloud/ConnectOnboardingRouteScreen";
 import { AttachmentFileScreen } from "./features/files/AttachmentFileScreen";
-import { ThreadFilesTreeScreen, ThreadFileScreen } from "./features/files/ThreadFilesRouteScreen";
+import { ThreadFileScreen } from "./features/files/ThreadFilesRouteScreen";
+import { ThreadFilesTreeRouteScreen } from "./features/files/ThreadFilesTreeRouteScreen";
 import { AdaptiveWorkspaceLayout } from "./features/layout/AdaptiveWorkspaceLayout";
 import {
   HardwareKeyboardCommandOverlay,
@@ -736,7 +737,7 @@ const RootStackConfig = createWorkspaceStackNavigator({
     }),
     NewTaskFiles: createNativeStackScreen({
       linking: "new/draft/files",
-      screen: ThreadFilesTreeScreen,
+      screen: ThreadFilesTreeRouteScreen,
       options: pageRoute({ header: "solid" }),
     }),
     NewTaskFile: createNativeStackScreen({
@@ -789,7 +790,7 @@ const RootStackConfig = createWorkspaceStackNavigator({
       options: sheetRoute({ detent: 0.55, android: "fullScreen" }),
     }),
     ThreadFiles: createNativeStackScreen({
-      screen: ThreadFilesTreeScreen,
+      screen: ThreadFilesTreeRouteScreen,
       linking: `${THREAD_LINKING_PREFIX}/files`,
       options: pageRoute(),
     }),

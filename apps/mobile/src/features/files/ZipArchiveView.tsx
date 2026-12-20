@@ -39,10 +39,11 @@ import {
   plural,
   part,
 } from "gt-react-native";
-import { useEffect, useEffectEvent, useRef, useState } from "react";
+import { use, useEffect, useEffectEvent, useRef, useState } from "react";
 import { Keyboard, Pressable, ScrollView, TextInput, View } from "react-native";
 
 import { PierreEntryIcon } from "../../components/PierreEntryIcon";
+import { FilePreviewCloseContext } from "./file-preview-presentation";
 import { AppBar } from "../../components/ui/AppBar";
 import { useContentBottomInset, useContentTopInset } from "../../components/ui/useBarInset";
 import { SymbolView } from "../../components/ui/AppSymbol";
@@ -392,6 +393,7 @@ function ZipArchiveHeader(props: {
   readonly onSave: () => void;
   readonly onRemove: (() => void) | null;
 }) {
+  const closePreview = use(FilePreviewCloseContext);
   const navigation = useNavigation();
   const gt = useGT();
   return (
@@ -402,6 +404,15 @@ function ZipArchiveHeader(props: {
         if (navigation.canGoBack()) navigation.goBack();
       }}
       actions={[
+        ...(closePreview
+          ? [
+              {
+                accessibilityLabel: gt`Close`,
+                icon: "xmark" as const,
+                onPress: closePreview,
+              },
+            ]
+          : []),
         { accessibilityLabel: gt`Save ZIP`, icon: "square.and.arrow.up", onPress: props.onSave },
         ...(props.onRemove
           ? [

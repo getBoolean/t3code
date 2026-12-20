@@ -1,3 +1,5 @@
+import type { EnvironmentId, OrchestrationV2Subagent } from "@t3tools/contracts";
+import { formatThreadLink } from "@t3tools/shared/threadLinks";
 import type { Root, RootContent } from "mdast";
 import { unified, type Processor } from "unified";
 import remarkParse from "remark-parse";
@@ -322,9 +324,11 @@ export function markdownHtmlContent(
   const append = (part: string) => {
     if (part) result.push(part);
   };
+  const emphasisText = (text: string) =>
+    /(?:^|\s)(?:\*{1,2}|_{1,2})$/.test(result.at(-1) ?? "") ? text.replace(/^[ \t]+/, "") : text;
   let end = 0;
   for (const match of tags) {
-    const text = content.slice(end, match.index);
+    const text = emphasisText(content.slice(end, match.index));
     append(anchors.open > 0 ? labelOutput(escapeLinkLabel(text), anchors) : text);
     let replacement = htmlTagMarkdown(match[0], anchors, ruby, options);
     if (replacement === ")" && RUBY_TAG.test(match[0]))
@@ -344,7 +348,7 @@ export function markdownHtmlContent(
     );
     end = match.index + match[0].length;
   }
-  const text = content.slice(end);
+  const text = emphasisText(content.slice(end));
   append(anchors.open > 0 ? labelOutput(escapeLinkLabel(text), anchors) : text);
   return result.join("");
 }
@@ -382,6 +386,11 @@ function htmlTagMarkdown(
   if (/^<img\b/i.test(tag)) {
     const src = attribute(tag, "src");
     if (!src) return "";
+    // Small empty-alt icons are decorative; native Markdown otherwise expands them into blank media blocks.
+    const width = Number(attribute(tag, "width"));
+    const height = Number(attribute(tag, "height"));
+    if (attribute(tag, "alt") === "" && width > 0 && width <= 24 && height > 0 && height <= 24)
+      return "";
     const alt = (attribute(tag, "alt") ?? "").replace(/[\\[\]&]/g, "\\$&");
     return `![${alt}](${markdownDestination(src)})`;
   }
@@ -427,21 +436,28 @@ export function markdownWithHtml(markdown: string): string {
     const ruby = phrasing
       ? rubyMarkdown(siblingTags.filter((tag) => RUBY_TAG.test(tag)))
       : undefined;
+    let atEmphasisStart = node.type === "strong" || node.type === "emphasis";
     for (const child of children) {
       const start = child.position?.start.offset;
       const end = child.position?.end.offset;
       const linkLabel = inLink || (anchors?.open ?? 0) > 0;
       if (child.type === "text") {
-        if (linkLabel && start !== undefined && end !== undefined) {
-          const escaped = escapeLinkLabel(source.slice(start, end));
-          const content = anchors?.open ? labelOutput(escaped, anchors) : escaped;
+        if (start !== undefined && end !== undefined) {
+          let content = source.slice(start, end);
+          if (atEmphasisStart) content = content.replace(/^[ \t]+/, "");
+          if (linkLabel) {
+            const escaped = escapeLinkLabel(content);
+            content = anchors?.open ? labelOutput(escaped, anchors) : escaped;
+          }
           if (content !== source.slice(start, end)) edits.push({ start, end, content });
         }
+        atEmphasisStart = false;
         continue;
       }
       if (child.type !== "html") {
         if (anchors) anchors.lineEnd = child.type === "break";
         visit(child, inTableCell, linkLabel);
+        atEmphasisStart = false;
         continue;
       }
       const following = end === undefined ? undefined : { text: source, index: end };
@@ -452,6 +468,7 @@ export function markdownWithHtml(markdown: string): string {
         following,
         tags: childTags.get(child),
       });
+      if (content) atEmphasisStart = false;
       if (start === undefined || end === undefined) continue;
       // Text before an outermost link is never edited, so this edit cannot overlap another.
       if (content.startsWith("[") && !linkLabel && bangBefore(source, start))
@@ -805,6 +822,51 @@ export function markdownWithFileEmbeds(
   };
   visit(root);
   return { markdown: applyMarkdownEdits(markdown, edits), fileHrefs };
+}
+
+export function markdownWithSubagentLinks(
+  markdown: string,
+  environmentId: EnvironmentId,
+  subagents: ReadonlyArray<Pick<OrchestrationV2Subagent, "title" | "childThreadId" | "origin">>,
+): string {
+  if (!markdown.includes("/root/") || subagents.length === 0) return markdown;
+  const targets = new Map<string, OrchestrationV2Subagent["childThreadId"]>();
+  for (const subagent of subagents) {
+    const path = subagent.title?.replace(/^Subagent: /, "");
+    if (
+      subagent.origin !== "provider_native" ||
+      !path?.startsWith("/root/") ||
+      !subagent.childThreadId
+    )
+      continue;
+    targets.set(
+      path,
+      targets.has(path) && targets.get(path) !== subagent.childThreadId
+        ? null
+        : subagent.childThreadId,
+    );
+  }
+  const edits: MarkdownEdit[] = [];
+  const visit = (node: MarkdownNode) => {
+    if (node.type === "link") {
+      const threadId = targets.get(node.url);
+      const start = node.position?.start.offset;
+      const end = node.position?.end.offset;
+      if (threadId && start !== undefined && end !== undefined) {
+        const labelStart = node.children[0]?.position?.start.offset;
+        const labelEnd = node.children.at(-1)?.position?.end.offset;
+        const label =
+          labelStart !== undefined && labelEnd !== undefined
+            ? markdown.slice(labelStart, labelEnd)
+            : "";
+        edits.push({ start, end, content: formatThreadLink({ environmentId, threadId }, label) });
+      }
+      return;
+    }
+    if ("children" in node) node.children.forEach(visit);
+  };
+  visit(parser.parse(markdown));
+  return applyMarkdownEdits(markdown, edits);
 }
 
 const DIRECTION_MARK = { ltr: "‎", rtl: "‏" } as const;

@@ -125,14 +125,16 @@ export function ThreadHeader(props: {
   }
   const canOperate = useEnvironmentScope(environmentId, AuthOrchestrationOperateScope);
   const openInEditor = useAtomCommand(shellEnvironment.openInEditor, { reportFailure: false });
-  const filesVisible = props.inspectorMode === "files" && panes.auxiliaryPaneVisible;
+  const filesVisible =
+    (props.inspectorMode === "files" || props.inspectorMode === "route") &&
+    panes.auxiliaryPaneVisible;
   const actions: AppBarAction[] = [];
   if (props.hasThreadCwd) {
     actions.push({
       accessibilityLabel: filesVisible ? gt`Close files` : gt`Open files`,
-      icon: "folder",
+      icon: filesVisible ? "folder.fill" : "folder",
       selected: filesVisible,
-      disabled: !props.gitControls.canOpenFiles,
+      disabled: !props.gitControls.canOpenFiles && !filesVisible,
       separateBackground: false,
       onPress: filesVisible ? toggleAuxiliaryPane : props.onOpenFilesInspector,
     });

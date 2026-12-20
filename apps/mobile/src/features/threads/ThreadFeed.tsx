@@ -150,6 +150,7 @@ import { useNativeWorkspaceColumnsSupported } from "../../native/NativeWorkspace
 import { useDeviceType } from "../../native/native-layout-metrics";
 import { isDuoDevice } from "../../lib/device-type";
 import {
+  createContext,
   memo,
   useCallback,
   useContext,
@@ -1416,6 +1417,8 @@ function ArtifactTemplateCard(props: {
   );
 }
 
+const ThreadMarkdownScopeContext = createContext<ScopedThreadRef | null>(null);
+
 const AssistantMarkdownContent = memo(function AssistantMarkdownContent(props: {
   readonly markdown: string;
   readonly environmentId: EnvironmentId;
@@ -1442,6 +1445,7 @@ const AssistantMarkdownContent = memo(function AssistantMarkdownContent(props: {
       hasThreadLinks(props.markdown) ? props.environmentId : null,
       linkedThreadEnvironmentIds(props.markdown, props.environmentId),
     ),
+    useContext(ThreadMarkdownScopeContext),
   );
   const [quoteSelection, setQuoteSelection] = useState<{
     markdown: string;
@@ -3179,6 +3183,7 @@ function UserMessageContent(props: UserMessageContentProps) {
       hasThreadLinks(props.text) ? props.environmentId : null,
       linkedThreadEnvironmentIds(props.text, props.environmentId),
     ),
+    useContext(ThreadMarkdownScopeContext),
   );
   const threadIcons = useThreadChipIcons(props.environmentId, liveText, props.context?.records);
   const displayLabel = (label: string, contextId: string) => {
@@ -3780,6 +3785,7 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
       (atom) => appAtomRegistry.get(atom),
       link,
       props.environmentId,
+      props.detailRef,
     );
     if (resolved !== null || link.environmentId !== null) return resolved;
     // A v1 link names no environment, so it falls back to this message's.
@@ -5328,7 +5334,7 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
     );
   }
 
-  return (
+  const content = (
     <PresentationSource identifier={fileShareSourceIdentifier} style={{ flex: 1 }}>
       <View ref={viewportRef} className="flex-1" onLayout={handleViewportLayout}>
         {/* In a split, rows only re-wrap in the render that hands the list its new width. A native
@@ -5534,6 +5540,7 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
       </View>
     </PresentationSource>
   );
+  return <ThreadMarkdownScopeContext value={props.detailRef}>{content}</ThreadMarkdownScopeContext>;
 });
 
 function ThreadFeedGapControl(props: { loading?: boolean; onLoad: () => Promise<unknown> }) {

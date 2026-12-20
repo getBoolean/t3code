@@ -44,6 +44,8 @@ public final class T3NativeControlsModule: Module {
       Prop("tabs") { (view: T3SidebarTabBarView, value: [String]) in view.tabs = value }
       Prop("selectedTab") { (view: T3SidebarTabBarView, value: String) in view.selectedTab = value }
       Prop("selectedColor") { (view: T3SidebarTabBarView, value: UIColor) in view.selectedColor = value }
+      Prop("surfaceColor") { (view: T3SidebarTabBarView, value: UIColor?) in view.surfaceColor = value }
+      Prop("borderColor") { (view: T3SidebarTabBarView, value: UIColor?) in view.borderColor = value }
       Prop("showsCompose") { (view: T3SidebarTabBarView, value: Bool) in view.showsCompose = value }
       Prop("composeLabel") { (view: T3SidebarTabBarView, value: String) in view.composeLabel = value }
       Prop("compact") { (view: T3SidebarTabBarView, value: Bool) in view.compact = value }

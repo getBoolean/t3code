@@ -4,21 +4,30 @@ import {
   useEffect,
   useState,
   useSyncExternalStore,
+  type Dispatch,
   type ReactNode,
 } from "react";
 import { Platform } from "react-native";
 
 import { WorkspaceTabsContext, useWorkspaceTabs } from "./workspace/WorkspaceTabsContext";
+import type { WorkspaceTabsAction } from "./workspace/workspace-tabs-state";
 import { NATIVE_LIQUID_GLASS_SUPPORTED } from "../../native/native-glass";
 
 function createSidebarFooterSlot() {
   let node: ReactNode = null;
+  let tabDispatch: Dispatch<WorkspaceTabsAction> | null = null;
   const listeners = new Set<() => void>();
   return {
     get: () => node,
     set: (next: ReactNode) => {
       node = next;
       for (const listener of listeners) listener();
+    },
+    setDispatch: (next: Dispatch<WorkspaceTabsAction> | null) => {
+      tabDispatch = next;
+    },
+    dispatch: (action: WorkspaceTabsAction) => {
+      tabDispatch?.(action);
     },
     subscribe: (listener: () => void) => {
       listeners.add(listener);
@@ -65,12 +74,19 @@ export function WorkspaceSidebarFooterPortal(props: {
     props.visible && workspace !== null ? (
       <WorkspaceTabsContext value={workspace}>{props.dock}</WorkspaceTabsContext>
     ) : null;
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- projects the tab dock into the sibling JS sidebar column's footer slot outside this navigator tree
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- projects the tab dock and tab dispatch bridge into the sibling JS sidebar column's footer slot outside this navigator tree
   useEffect(() => {
+    slot?.setDispatch(workspace?.dispatch ?? null);
     slot?.set(projected);
   });
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- clears the sidebar footer slot when this navigator unmounts or switches to native columns
-  useEffect(() => () => slot?.set(null), [slot]);
+  useEffect(
+    () => () => {
+      slot?.setDispatch(null);
+      slot?.set(null);
+    },
+    [slot],
+  );
   if (slot !== null) return null;
   return props.visible ? props.fallback : null;
 }
