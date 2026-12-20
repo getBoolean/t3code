@@ -143,6 +143,15 @@ export function MarkdownThreadLink(props: {
       />
     );
   }
+  if (missing && resolved === null && props.link.environmentId !== null && reachable) {
+    const title = props.label || gt`Open thread`;
+    return (
+      <ThreadContextChip
+        record={{ ...writtenRef, title }}
+        copyMarkdown={formatHostedThreadLink(writtenRef, title, configuredHostedAppUrl())}
+      />
+    );
+  }
   if (missing && resolved === null) {
     const unknown = unknownThreadLinkLabel(props.link, props.environmentId, messages);
     return <UnresolvedChip label={props.label ?? unknown} tooltip={unknown} />;

@@ -1,7 +1,10 @@
+import * as Option from "effect/Option";
 import { useAtomValue } from "@effect/atom-react";
 import { deriveReportedModelSelection } from "@t3tools/client-runtime/state/thread-execution";
 
 import { appAtomRegistry } from "./atom-registry";
+import { markdownWithSubagentLinks } from "../lib/markdownDocument";
+import { resolveThreadLinkRef } from "../lib/threadLinkNavigation";
 import type {
   EnvironmentProject,
   EnvironmentThread,
@@ -11,19 +14,14 @@ import {
   allowsPreviewTunnel,
   EnvironmentId,
   ThreadId,
+  type OrchestrationV2Subagent,
   type ScopedProjectRef,
   type ScopedThreadRef,
   type ServerConfig,
 } from "@t3tools/contracts";
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import { quietThreadShellList } from "@t3tools/client-runtime/state/threads";
-import {
-  guessThreadLinkRef,
-  hasThreadLinks,
-  threadLinkCandidates,
-  threadLinkRefs,
-  type ThreadLink,
-} from "@t3tools/shared/threadLinks";
+import { hasThreadLinks, threadLinkRefs, type ThreadLink } from "@t3tools/shared/threadLinks";
 import { relabelThreadLinks } from "@t3tools/shared/threadLinksCopy";
 import * as Schema from "effect/Schema";
 import { AsyncResult, Atom } from "effect/reactivity";
@@ -204,6 +202,16 @@ export function useSideChats(ref: ScopedThreadRef | null) {
   return useAtomValue(ref === null ? EMPTY_SIDE_CHATS : environmentThreadShells.sideChatsAtom(ref));
 }
 
+const EMPTY_SUBAGENTS: ReadonlyArray<OrchestrationV2Subagent> = [];
+const EMPTY_SUBAGENTS_ATOM = Atom.make(EMPTY_SUBAGENTS);
+const threadLinkSubagentsAtom = Atom.family((key: string) => {
+  const ref = scopeThreadRef(...decodeThreadKey(JSON.parse(key)));
+  return Atom.make((get) => {
+    const projection = Option.getOrNull(get(environmentThreadDetails.stateAtom(ref)).data);
+    return projection?.subagents ?? EMPTY_SUBAGENTS;
+  });
+});
+
 const NO_LINKED_ENVIRONMENTS: ReadonlyMap<EnvironmentId, string> = new Map();
 
 /** `linked` names the machines `environmentId` links to, whose threads open read-only. */
@@ -211,9 +219,16 @@ export function useLiveThreadLinkLabels(
   markdown: string,
   environmentId: EnvironmentId,
   linked = NO_LINKED_ENVIRONMENTS,
+  parent?: ScopedThreadRef | null,
 ): string {
   const resolve = useMessages();
   const gt = useGT();
+  const subagents = useAtomValue(
+    parent && markdown.includes("/root/")
+      ? threadLinkSubagentsAtom(threadKey(parent))
+      : EMPTY_SUBAGENTS_ATOM,
+  );
+  markdown = markdownWithSubagentLinks(markdown, environmentId, subagents);
   const titles = useAtomValue(
     hasThreadLinks(markdown)
       ? threadLinkTitlesAtom(JSON.stringify(threadLinkRefs(markdown, environmentId).map(threadKey)))
@@ -225,12 +240,24 @@ export function useLiveThreadLinkLabels(
     (ref, label) => {
       const title = titles.get(threadKey(ref));
       if (typeof title === "string") return title;
+      const subagentTitle =
+        ref.environmentId === environmentId
+          ? subagents.find((subagent) => subagent.childThreadId === ref.threadId)?.title
+          : undefined;
+      if (subagentTitle) return subagentTitle;
       // A thread only the message's environment can reach keeps its written name.
       const machine = linked.get(ref.environmentId);
       if (machine !== undefined) {
         return label?.trim() || gt`Thread on ${{ label: machine }}`;
       }
-      return title && resolve(msg({ context: "fallback title of a linked thread" })`Thread`);
+      if (title !== undefined) {
+        return resolve(msg({ context: "fallback title of a linked thread" })`Thread`);
+      }
+      // Scoped v2 links on the same environment can name subagent children omitted from sidebar shells.
+      if (ref.environmentId === environmentId) {
+        return label?.trim() || gt`Open thread`;
+      }
+      return undefined;
     },
     resolve,
   );
@@ -241,21 +268,24 @@ export function resolveThreadLink(
   read: <A>(atom: Atom.Atom<A>) => A,
   link: ThreadLink,
   messageEnvironmentId: EnvironmentId,
+  parent?: ScopedThreadRef | null,
 ): ScopedThreadRef | null {
-  const known = threadLinkCandidates(link, messageEnvironmentId).find((ref) => {
-    if (read(environmentThreadShells.threadWorkspaceAtom(ref)) !== null) return true;
-    const metadata = read(
-      orchestrationEnvironment.threadLinkMetadata({
-        environmentId: ref.environmentId,
-        input: { threadIds: [ref.threadId] },
-      }),
-    );
-    return AsyncResult.getOrElse(metadata, () => null)?.[ref.threadId] !== undefined;
-  });
-  if (known) return known;
-  return link.environmentId === null
-    ? guessThreadLinkRef(link, read(environmentThreadShells.threadRefsAtom))
-    : scopeThreadRef(link.environmentId, link.threadId);
+  return resolveThreadLinkRef(
+    link,
+    messageEnvironmentId,
+    (ref) => {
+      if (read(environmentThreadShells.threadWorkspaceAtom(ref)) !== null) return true;
+      const metadata = read(
+        orchestrationEnvironment.threadLinkMetadata({
+          environmentId: ref.environmentId,
+          input: { threadIds: [ref.threadId] },
+        }),
+      );
+      return AsyncResult.getOrElse(metadata, () => null)?.[ref.threadId] !== undefined;
+    },
+    () => read(environmentThreadShells.threadRefsAtom),
+    parent ? read(threadLinkSubagentsAtom(threadKey(parent))) : EMPTY_SUBAGENTS,
+  );
 }
 
 export function useEnvironmentServerConfig(
