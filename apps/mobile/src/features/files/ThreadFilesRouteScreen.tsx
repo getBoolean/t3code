@@ -523,7 +523,7 @@ export function ThreadFilesTreeScreen(props: ThreadFilesRouteScreenProps) {
     }
     if (environmentId !== null && threadId !== null) {
       navigation.dispatch(
-        StackActions.replace("Thread", {
+        fileReturnToThreadAction(navigation.getState(), {
           environmentId: String(environmentId),
           threadId: String(threadId),
         }),
