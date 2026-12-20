@@ -20,6 +20,7 @@ import {
   WorkspaceSidebarFooterHost,
   useSidebarFooterSlot,
 } from "./workspace-sidebar-footer";
+import { WorkspaceTabDispatchContext, useWorkspaceTabDispatchBridge } from "./workspace-tab-bridge";
 import { uuidv4 } from "../../lib/uuid";
 import { EnvironmentId, ThreadId, type SidebarProjectGroupingMode } from "@t3tools/contracts";
 import { useAtomValue } from "@effect/atom-react";
@@ -320,6 +321,7 @@ function AdaptiveWorkspaceLayoutContent(
   const [primarySidebarSearchQuery, setPrimarySidebarSearchQuery] = useState("");
   const [railOverlay, setRailOverlay] = useState(false);
   const sidebarFooter = useSidebarFooterSlot();
+  const tabDispatchBridge = useWorkspaceTabDispatchBridge();
   // The compiler can't memoize these derivations: they stay live across later hook calls. Fresh
   // objects here change the workspace context on every render, so every workspace screen
   // re-renders on any layout state change, and the inspector registration then loops: each
@@ -610,7 +612,7 @@ function AdaptiveWorkspaceLayoutContent(
       setFileInspectorPreferredVisible(false);
       setInspectorSheetRoute(null);
       if (layout.variant === "medium") setPrimarySidebarVisible(false);
-      (workspace?.dispatch ?? sidebarFooter.dispatch)({
+      (workspace?.dispatch ?? tabDispatchBridge.dispatch)({
         type: "select",
         tab: workspaceTabOf(detail.name),
       });
@@ -681,7 +683,7 @@ function AdaptiveWorkspaceLayoutContent(
     });
     // Without a project the draft would only push the picker over itself a frame later; open it directly.
     if (destination.draft.projectId === undefined) {
-      (workspace?.dispatch ?? sidebarFooter.dispatch)({ type: "select", tab: "threads" });
+      (workspace?.dispatch ?? tabDispatchBridge.dispatch)({ type: "select", tab: "threads" });
       navigation.dispatch(CommonActions.navigate("NewTaskProject"));
       return;
     }
@@ -1145,11 +1147,13 @@ function AdaptiveWorkspaceLayoutContent(
                 >
                   <View className="flex-1">
                     <PaneContext value="content">
-                      <WorkspaceSidebarFooterContext
-                        value={rendersSidebarFooter ? sidebarFooter : null}
-                      >
-                        <SettingsWorkspaceLayout>{children}</SettingsWorkspaceLayout>
-                      </WorkspaceSidebarFooterContext>
+                      <WorkspaceTabDispatchContext value={tabDispatchBridge}>
+                        <WorkspaceSidebarFooterContext
+                          value={rendersSidebarFooter ? sidebarFooter : null}
+                        >
+                          <SettingsWorkspaceLayout>{children}</SettingsWorkspaceLayout>
+                        </WorkspaceSidebarFooterContext>
+                      </WorkspaceTabDispatchContext>
                     </PaneContext>
                   </View>
                 </AndroidHomeFabLayout>

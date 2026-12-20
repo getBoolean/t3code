@@ -36,6 +36,7 @@ import { useControlTheme } from "../../../components/ui/useControlTheme";
 import { useDeviceType } from "../../../native/native-layout-metrics";
 import { WorkspaceTabDock } from "./WorkspaceTabDock";
 import { WorkspaceSidebarFooterPortal } from "../workspace-sidebar-footer";
+import { useRegisterWorkspaceTabDispatch } from "../workspace-tab-bridge";
 import { useAdaptiveWorkspaceLayout, useWorkspacePaneState } from "../AdaptiveWorkspaceLayout";
 import { useSelectWorkspaceTab } from "./useSelectWorkspaceTab";
 
@@ -163,6 +164,7 @@ export function WorkspaceNativeTabs(props: {
   const gt = useGT();
   const m = useMessages();
   const workspace = useWorkspaceTabs()!;
+  useRegisterWorkspaceTabDispatch(workspace.dispatch);
   const order = useEnabledNavigationTabs();
   const primaryTabs = order.slice(0, 4);
   const overflow = order[4];

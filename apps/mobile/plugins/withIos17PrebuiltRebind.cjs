@@ -17,6 +17,7 @@ post_integrate do |installer|
     aggregate_target.user_targets.each do |target|
       next if target.shell_script_build_phases.any? { |p| p.name == phase_name }
       phase = target.new_shell_script_build_phase(phase_name)
+      phase.always_out_of_date = '1'
       phase.shell_script = <<~'SH'
         set -euo pipefail
         BIN="\${TARGET_BUILD_DIR}/\${FRAMEWORKS_FOLDER_PATH}/ReactNativeDependencies.framework/ReactNativeDependencies"

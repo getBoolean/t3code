@@ -62,7 +62,11 @@ export function WorkspaceThreadSidebar() {
       visible={panes.primarySidebarVisible && tabActive}
       onRequestVisibility={revealPrimarySidebar}
       selectedThreadKey={selectedThread}
-      onOpenSettings={Platform.OS === "ios" ? undefined : () => openWorkspaceTab("settings")}
+      onOpenSettings={
+        Platform.OS === "ios" && layout.usesSplitView
+          ? undefined
+          : () => openWorkspaceTab("settings")
+      }
       onOpenEnvironmentSettings={() => openSettings(navigation, "SettingsEnvironments")}
       onNewThreadInProject={(project: EnvironmentProject) =>
         selectThreadRoute({
