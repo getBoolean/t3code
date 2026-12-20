@@ -9,7 +9,7 @@ import {
   type StaticScreenProps,
 } from "@react-navigation/native";
 import { useGT, useMessages } from "gt-react-native";
-import { type ReactNode, useEffect, useId, useMemo, useState } from "react";
+import { type ReactNode, use, useEffect, useId, useMemo, useState } from "react";
 import { Platform, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Svg, { Defs, LinearGradient, Rect, Stop } from "react-native-svg";
@@ -62,7 +62,7 @@ import {
 } from "../layout/AdaptiveWorkspaceLayout";
 import { useAppearancePreferences } from "../settings/appearance/AppearancePreferencesProvider";
 import { fileReturnToThreadAction } from "../threads/thread-inspector-navigation";
-import { ThreadRouteScreen } from "../threads/ThreadRouteScreen";
+import { FilePreviewCloseContext, FilePreviewExpandContext } from "./file-preview-presentation";
 import { FilePreviewLoading, FilePreviewNotice } from "./FilePreviewFeedback";
 import { FileMarkdownPreview } from "./FileMarkdownPreview";
 import { FileTreeBrowser } from "./FileTreeBrowser";
@@ -103,10 +103,22 @@ function FilesBrowserHeader(props: {
   readonly onRefresh: () => void;
   readonly onBack: () => void;
 }) {
+  const closePreview = use(FilePreviewCloseContext);
   const gt = useGT();
   return (
     <AppBar
       title={gt({ context: "screen title, workspace files" })`Files`}
+      actions={
+        closePreview
+          ? [
+              {
+                accessibilityLabel: gt`Close`,
+                icon: "xmark",
+                onPress: closePreview,
+              },
+            ]
+          : undefined
+      }
       subtitle={props.projectName}
       onBack={props.onBack}
       hideBottomBorder
@@ -141,6 +153,8 @@ function FileHeader(props: {
   const { toggleAuxiliaryPane } = useAdaptiveWorkspaceLayout();
   const gt = useGT();
   const { panes } = useWorkspacePaneState();
+  const expandPreview = use(FilePreviewExpandContext);
+  const closePreview = use(FilePreviewCloseContext);
   const modes = props.actions.filter(({ inline }) => inline);
   return (
     <AppBar
@@ -157,20 +171,38 @@ function FileHeader(props: {
             }
           : undefined
       }
-      actions={
-        props.fileInspectorSupported
+      actions={[
+        ...(closePreview
+          ? [
+              {
+                accessibilityLabel: gt`Close`,
+                icon: "xmark" as const,
+                onPress: closePreview,
+              },
+            ]
+          : []),
+        ...(expandPreview
+          ? [
+              {
+                accessibilityLabel: gt`Expand`,
+                icon: "arrow.up.left.and.arrow.down.right" as const,
+                onPress: expandPreview,
+              },
+            ]
+          : []),
+        ...(props.fileInspectorSupported
           ? [
               {
                 accessibilityLabel: panes.auxiliaryPaneVisible
                   ? gt`Hide file navigator`
                   : gt`Show file navigator`,
-                icon: "sidebar.right",
+                icon: "sidebar.right" as const,
                 selected: panes.auxiliaryPaneVisible,
                 onPress: toggleAuxiliaryPane,
               },
             ]
-          : undefined
-      }
+          : []),
+      ]}
       menus={[
         {
           title: gt`File actions`,
@@ -378,7 +410,7 @@ function FileContent(props: {
   );
 }
 
-type ThreadFilesRouteScreenProps = StaticScreenProps<{
+export type ThreadFilesRouteScreenProps = StaticScreenProps<{
   readonly environmentId: string;
   readonly threadId?: string;
   readonly cwd?: string;
@@ -485,7 +517,16 @@ function FilesToolbarBottomFade() {
   );
 }
 
-export function ThreadFilesTreeScreen(props: ThreadFilesRouteScreenProps) {
+export function ThreadFilesTreeScreen(
+  props: ThreadFilesRouteScreenProps & {
+    readonly renderThread?: (
+      props: ThreadFilesRouteScreenProps & {
+        readonly onReturnToThread: () => void;
+        readonly renderInspector: () => ReactNode;
+      },
+    ) => ReactNode;
+  },
+) {
   const navigation = useNavigation();
   const gt = useGT();
   const { fileInspector } = useWorkspacePaneState();
@@ -495,7 +536,8 @@ export function ThreadFilesTreeScreen(props: ThreadFilesRouteScreenProps) {
   const { cwd, environmentId, projectName, selectedThread, threadId } = useThreadFilesWorkspace(
     props.route.params,
   );
-  const hasFileInspector = fileInspector.supported && threadId !== null;
+  const hasFileInspector =
+    fileInspector.supported && threadId !== null && props.renderThread !== undefined;
   const messages = useMessages();
   const fileAccessSession = useEnvironmentQuery(
     environmentId !== null ? environmentSession.sessionStateAtom(environmentId) : null,
@@ -573,13 +615,11 @@ export function ThreadFilesTreeScreen(props: ThreadFilesRouteScreenProps) {
   };
   if (environmentId === null || (threadId !== null && selectedThread === null)) {
     if (hasFileInspector) {
-      return (
-        <ThreadRouteScreen
-          onReturnToThread={handleReturnToThread}
-          renderInspector={renderInspector}
-          route={props.route}
-        />
-      );
+      return props.renderThread?.({
+        onReturnToThread: handleReturnToThread,
+        renderInspector,
+        route: props.route,
+      });
     }
     return <LoadingScreen message={gt`Opening files...`} messagePlacement="above-spinner" />;
   }
@@ -602,13 +642,11 @@ export function ThreadFilesTreeScreen(props: ThreadFilesRouteScreenProps) {
   }
 
   if (hasFileInspector) {
-    return (
-      <ThreadRouteScreen
-        onReturnToThread={handleReturnToThread}
-        renderInspector={renderInspector}
-        route={props.route}
-      />
-    );
+    return props.renderThread?.({
+      onReturnToThread: handleReturnToThread,
+      renderInspector,
+      route: props.route,
+    });
   }
 
   return (
