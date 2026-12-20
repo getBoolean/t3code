@@ -38,6 +38,8 @@ final class T3SidebarTabBarView: ExpoView, UITabBarDelegate {
   let onCompose = EventDispatcher()
   private let tabBar = WorkspaceTabBar()
   private let composeButton = UIButton(type: .system)
+  private var legacyTabBarPill: UIVisualEffectView?
+  private var legacyComposePill: UIVisualEffectView?
   private lazy var tabBarTrailing = tabBar.trailingAnchor.constraint(equalTo: trailingAnchor)
   private var itemsByTab: [String: UITabBarItem] = [:]
   var tabs = ["threads", "pullRequests", "issues", "usage", "settings"] {
@@ -47,18 +49,27 @@ final class T3SidebarTabBarView: ExpoView, UITabBarDelegate {
   var selectedColor: UIColor = .systemBlue { didSet { tabBar.tintColor = selectedColor } }
   var compact = false {
     didSet {
-      tabBarTrailing.constant = showsCompose ? (compact ? -64 : -74) : 0
+      updateTabBarTrailing()
       tabBar.setNeedsLayout()
     }
   }
   var showsCompose = false {
     didSet {
       composeButton.isHidden = !showsCompose
-      tabBarTrailing.constant = showsCompose ? (compact ? -64 : -74) : 0
+      legacyComposePill?.isHidden = !showsCompose
+      updateTabBarTrailing()
       setNeedsLayout()
       // JS moves this view's edge by the same amount, so the bar keeps its frame and won't lay
       // itself out; compose is placed only from that layout.
       tabBar.setNeedsLayout()
+    }
+  }
+
+  private func updateTabBarTrailing() {
+    if showsCompose {
+      tabBarTrailing.constant = compact ? -64 : -74
+    } else {
+      tabBarTrailing.constant = legacyTabBarPill != nil ? -12 : 0
     }
   }
   var composeLabel = "" {
@@ -78,12 +89,16 @@ final class T3SidebarTabBarView: ExpoView, UITabBarDelegate {
     }
     tabBar.delegate = self
     tabBar.translatesAutoresizingMaskIntoConstraints = false
-    addSubview(tabBar)
-    NSLayoutConstraint.activate([
-      tabBar.leadingAnchor.constraint(equalTo: leadingAnchor),
-      tabBarTrailing,
-      tabBar.bottomAnchor.constraint(equalTo: bottomAnchor),
-    ])
+    if #available(iOS 26.0, *) {
+      addSubview(tabBar)
+      NSLayoutConstraint.activate([
+        tabBar.leadingAnchor.constraint(equalTo: leadingAnchor),
+        tabBarTrailing,
+        tabBar.bottomAnchor.constraint(equalTo: bottomAnchor),
+      ])
+    } else {
+      configureLegacyBarChrome()
+    }
     // UIKit's floating row changes with window geometry. Follow its laid-out items
     // instead of estimating their position from a second set of safe-area updates.
     tabBar.onContentLayout = { [weak self] frame in self?.layoutCompose(alongside: frame) }
@@ -95,12 +110,59 @@ final class T3SidebarTabBarView: ExpoView, UITabBarDelegate {
     updateItems()
   }
 
+  // Before iOS 26 UITabBar draws an opaque full-bleed rectangle; wrap its laid-out item row and
+  // compose button in matched frosted pills so the dock mirrors iOS 26's floating chrome.
+  private func configureLegacyBarChrome() {
+    let tabAppearance = UITabBarAppearance()
+    tabAppearance.configureWithTransparentBackground()
+    tabBar.standardAppearance = tabAppearance
+    tabBar.scrollEdgeAppearance = tabAppearance
+    tabBar.isTranslucent = true
+
+    let pill = makeLegacyPill()
+    legacyTabBarPill = pill
+    addSubview(pill)
+    addSubview(tabBar)
+
+    let composePill = makeLegacyPill()
+    composePill.isHidden = true
+    legacyComposePill = composePill
+    addSubview(composePill)
+
+    NSLayoutConstraint.activate([
+      tabBar.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 12),
+      tabBarTrailing,
+      tabBar.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -8),
+    ])
+    updateTabBarTrailing()
+  }
+
+  private func makeLegacyPill() -> UIVisualEffectView {
+    let pill = UIVisualEffectView(effect: UIBlurEffect(style: .systemChromeMaterial))
+    pill.isUserInteractionEnabled = false
+    pill.clipsToBounds = true
+    pill.layer.cornerCurve = .continuous
+    pill.layer.borderWidth = 0.5
+    pill.layer.borderColor = UIColor.separator.resolvedColor(with: traitCollection).cgColor
+    return pill
+  }
+
+  override func layoutSubviews() {
+    super.layoutSubviews()
+    if let pill = legacyTabBarPill {
+      pill.layer.borderColor = UIColor.separator.resolvedColor(with: traitCollection).cgColor
+    }
+    if let pill = legacyComposePill {
+      pill.layer.borderColor = UIColor.separator.resolvedColor(with: traitCollection).cgColor
+    }
+  }
+
   private func configureCompose() {
     var configuration: UIButton.Configuration
     if #available(iOS 26.0, *) {
       configuration = .glass()
     } else {
-      configuration = .gray()
+      configuration = .plain()
     }
     configuration.cornerStyle = .capsule
     configuration.baseForegroundColor = .label
@@ -140,10 +202,22 @@ final class T3SidebarTabBarView: ExpoView, UITabBarDelegate {
   }
 
   private func layoutCompose(alongside frame: CGRect) {
-    guard showsCompose, frame.height > 0 else { return }
+    guard frame.height > 0 else { return }
     let row = convert(frame, from: tabBar)
+    if let pill = legacyTabBarPill {
+      let pillFrame = row.insetBy(dx: -8, dy: -4)
+      pill.frame = pillFrame
+      pill.layer.cornerRadius = pillFrame.height / 2
+    }
+    guard showsCompose else { return }
     let size = row.height + 8
-    composeButton.frame = CGRect(x: row.maxX + 16, y: row.midY - size / 2, width: size, height: size)
+    let anchorMaxX = legacyTabBarPill?.frame.maxX ?? (row.maxX + 6)
+    let composeFrame = CGRect(x: anchorMaxX + 10, y: row.midY - size / 2, width: size, height: size)
+    composeButton.frame = composeFrame
+    if let composePill = legacyComposePill {
+      composePill.frame = composeFrame
+      composePill.layer.cornerRadius = size / 2
+    }
   }
 
   override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {

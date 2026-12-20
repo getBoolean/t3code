@@ -35,6 +35,7 @@ import { useCompactWorkspaceTabs, useSystemWorkspaceTabBar } from "./useSystemWo
 import { useControlTheme } from "../../../components/ui/useControlTheme";
 import { useDeviceType } from "../../../native/native-layout-metrics";
 import { WorkspaceTabDock } from "./WorkspaceTabDock";
+import { WorkspaceSidebarFooterPortal } from "../workspace-sidebar-footer";
 import { useAdaptiveWorkspaceLayout, useWorkspacePaneState } from "../AdaptiveWorkspaceLayout";
 import { useSelectWorkspaceTab } from "./useSelectWorkspaceTab";
 
@@ -288,15 +289,19 @@ export function WorkspaceNativeTabs(props: {
           })}
         </Tabs.Host>
       </WorkspaceColumnMetricsContext>
-      {(deviceType === "pad" ||
-        compactTabs ||
-        (layout.variant === "medium" &&
-          !workspaceUsesColumns(selectedTab, workspace.settingsOpen))) &&
-      !props.hidden &&
-      !props.tabsInSidebarColumn &&
-      !hiddenWithSidebar ? (
-        <WorkspaceTabDock placement="window" />
-      ) : null}
+      <WorkspaceSidebarFooterPortal
+        visible={
+          (deviceType === "pad" ||
+            compactTabs ||
+            (layout.variant === "medium" &&
+              !workspaceUsesColumns(selectedTab, workspace.settingsOpen))) &&
+          !props.hidden &&
+          !props.tabsInSidebarColumn &&
+          !hiddenWithSidebar
+        }
+        dock={<WorkspaceTabDock placement="column" />}
+        fallback={<WorkspaceTabDock placement="window" />}
+      />
     </View>
   );
 }

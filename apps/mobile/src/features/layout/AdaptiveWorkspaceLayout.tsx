@@ -15,6 +15,11 @@ import {
   type AdaptiveWorkspaceActions,
 } from "./adaptive-workspace-context";
 import { threadSelectionDeferral } from "./deferred-navigation";
+import {
+  WorkspaceSidebarFooterContext,
+  WorkspaceSidebarFooterHost,
+  useSidebarFooterSlot,
+} from "./workspace-sidebar-footer";
 import { uuidv4 } from "../../lib/uuid";
 import { EnvironmentId, ThreadId, type SidebarProjectGroupingMode } from "@t3tools/contracts";
 import { useAtomValue } from "@effect/atom-react";
@@ -314,6 +319,7 @@ function AdaptiveWorkspaceLayoutContent(
   );
   const [primarySidebarSearchQuery, setPrimarySidebarSearchQuery] = useState("");
   const [railOverlay, setRailOverlay] = useState(false);
+  const sidebarFooter = useSidebarFooterSlot();
   // The compiler can't memoize these derivations: they stay live across later hook calls. Fresh
   // objects here change the workspace context on every render, so every workspace screen
   // re-renders on any layout state change, and the inspector registration then loops: each
@@ -398,6 +404,8 @@ function AdaptiveWorkspaceLayoutContent(
   const width = viewportWidth - navigationRailWidth;
   // The sidebar stays mounted under a workspace page, so its list is ready on the way back.
   const shouldRenderPrimarySidebar = layout.usesSplitView;
+  const rendersSidebarFooter =
+    Platform.OS === "ios" && shouldRenderPrimarySidebar && layout.listPaneWidth !== null;
   const fileInspector = useMemo(
     () =>
       deriveFileInspectorPaneLayout({
@@ -1077,6 +1085,7 @@ function AdaptiveWorkspaceLayoutContent(
                 onSelect={revealPrimarySidebar}
               />
             ) : null}
+            {rendersSidebarFooter ? <WorkspaceSidebarFooterHost slot={sidebarFooter} /> : null}
           </Animated.View>
         </Animated.View>
       ) : null}
@@ -1132,7 +1141,11 @@ function AdaptiveWorkspaceLayoutContent(
                 >
                   <View className="flex-1">
                     <PaneContext value="content">
-                      <SettingsWorkspaceLayout>{children}</SettingsWorkspaceLayout>
+                      <WorkspaceSidebarFooterContext
+                        value={rendersSidebarFooter ? sidebarFooter : null}
+                      >
+                        <SettingsWorkspaceLayout>{children}</SettingsWorkspaceLayout>
+                      </WorkspaceSidebarFooterContext>
                     </PaneContext>
                   </View>
                 </AndroidHomeFabLayout>

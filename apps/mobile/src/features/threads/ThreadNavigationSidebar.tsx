@@ -112,6 +112,7 @@ import {
 } from "./thread-list-shelf-anchor";
 import { useThreadListScrollAnchor } from "./thread-list-scroll-anchor";
 import { useSelectWorkspaceDetail } from "../layout/workspace/useSelectWorkspaceDetail";
+import { preLiquidGlassSidebarFooterClearance } from "../layout/workspace-sidebar-footer";
 import { NativeScrollView } from "../../native/NativeScrollViewMarker";
 import { RecentSearchList } from "../home/RecentSearchList";
 import { useRememberThreadSearch } from "../home/useThreadSearchHistory";
@@ -437,7 +438,11 @@ function ThreadNavigationSidebarPane(props: ThreadNavigationSidebarProps) {
         ]
       : threadListItems;
   const listItems: readonly SidebarListItem[] = insertThreadListShelfSpacer(baseListItems);
-  const iosListPaddingBottom = Math.max(noticeClearance, Math.max(insets.bottom, 16) + 16);
+  const iosListPaddingBottom = Math.max(
+    noticeClearance,
+    Math.max(insets.bottom, 16) + 16,
+    preLiquidGlassSidebarFooterClearance(insets.bottom),
+  );
   const androidListPaddingBottom = Math.max(
     // The list ends this inset above the bottom the notice measures from.
     noticeClearance - insets.bottom,
