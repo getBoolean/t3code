@@ -1,5 +1,6 @@
-import { useState, type ReactNode } from "react";
-import { I18nManager, Platform, type ViewStyle } from "react-native";
+import { useId, useState, type ReactNode } from "react";
+import { I18nManager, Platform, View, type ViewStyle } from "react-native";
+import { Defs, LinearGradient, Rect, Stop, Svg } from "react-native-svg";
 import Animated, {
   FadeIn,
   type LayoutAnimationFunction,
@@ -25,6 +26,7 @@ import {
 import type { ScaledTextRole } from "../features/settings/appearance/useScaledTextRole";
 import { MOBILE_TYPOGRAPHY } from "../lib/typography";
 import { useUniwindTheme } from "../lib/useUniwindTheme";
+import { NATIVE_LIQUID_GLASS_SUPPORTED } from "../native/native-glass";
 import { GlassSurface } from "./ui/GlassSurface";
 
 const COLLAPSED_EDITOR_DEFAULT_INSET = 6;
@@ -254,6 +256,49 @@ export function ComposerSurface(props: {
 
 /** Space below the composer pill, inside the bottom inset it is given. */
 export const COMPOSER_BOTTOM_GUTTER = 6;
+
+const LEGACY_COMPOSER_FADE_HEIGHT = 18;
+
+/**
+ * Fades scrolled content behind floating composers. Pre-iOS-26 lacks Liquid Glass scroll-edge
+ * pockets, so transition to solid screen background by the pill's top curve so rows never poke
+ * out around or below the composer.
+ */
+export function ComposerBottomBackdrop() {
+  const gradientId = useId();
+  const screenColor = String(useUniwindTheme()["--color-screen"]);
+
+  if (Platform.OS === "android") return null;
+  if (NATIVE_LIQUID_GLASS_SUPPORTED) {
+    return (
+      <View
+        className="absolute inset-0 bg-linear-to-b from-screen/0 via-screen/60 to-screen/90"
+        pointerEvents="none"
+      />
+    );
+  }
+  return (
+    <View
+      pointerEvents="none"
+      accessibilityElementsHidden
+      importantForAccessibility="no-hide-descendants"
+      className="absolute inset-0"
+    >
+      <View style={{ height: LEGACY_COMPOSER_FADE_HEIGHT, width: "100%" }}>
+        <Svg width="100%" height="100%" preserveAspectRatio="none">
+          <Defs>
+            <LinearGradient id={gradientId} x1="0%" x2="0%" y1="0%" y2="100%">
+              <Stop offset="0%" stopColor={screenColor} stopOpacity={0} />
+              <Stop offset="100%" stopColor={screenColor} stopOpacity={1} />
+            </LinearGradient>
+          </Defs>
+          <Rect width="100%" height="100%" fill={`url(#${gradientId})`} />
+        </Svg>
+      </View>
+      <View className="flex-1 bg-screen" />
+    </View>
+  );
+}
 
 /** Control size and pill shape: larger beside a sidebar tab picker and on iPad. */
 export function useComposerChrome() {
