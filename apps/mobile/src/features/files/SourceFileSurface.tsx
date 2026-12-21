@@ -445,7 +445,7 @@ function JavaScriptSourceFileSurface(props: SourceFileSurfaceProps) {
       contentContainerStyle={{
         paddingBottom: codeSurface.rowHeight,
         paddingHorizontal: 12,
-        paddingTop: 8,
+        paddingTop: 16,
       }}
     >
       {selectableBlock}
