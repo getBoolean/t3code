@@ -58,6 +58,10 @@ High-level record of every change carried in this fork on top of `pingdotgg/t3co
 - Highlights the full selected row (not just a thin left-edge bar) in native Source and Diff views on iOS and Android.
 - Applies the active theme's selection accent and prevents top-line selection handle clipping in File Preview's Select text mode.
 
+### `contribute/composer-overlay-inset-guard` — Preserve Thread Feed Bottom Clearance on Initial Layout
+
+- Prevents opening or switching to a thread from shrinking the feed's bottom clearance by a composer row, which hid the latest reply metadata or `Thinking` row behind the `Ask anything` composer.
+
 ## Fork-Only Changes (`main`)
 
 - **Hosted relay compatibility for iOS 17:** Reports a compatible iOS major version when registering with upstream's hosted relay until upstream accepts iOS 17 devices.
