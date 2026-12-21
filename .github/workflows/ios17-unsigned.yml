@@ -283,6 +283,8 @@ jobs:
         with:
           name: ios17-js-bundle
           path: ${{ runner.temp }}/ios-bundle
+          # Package assets live under assets/__node_modules/.pnpm, which is skipped by default.
+          include-hidden-files: true
           if-no-files-found: error
           retention-days: 1
 
