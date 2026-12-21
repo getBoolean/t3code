@@ -85,6 +85,7 @@ export interface NativeReviewDiffTheme {
   readonly deleteText: string;
   readonly warningText: string;
   readonly warningBackground: string;
+  readonly selectionColor?: string;
 }
 
 export interface NativeReviewDiffStyle {

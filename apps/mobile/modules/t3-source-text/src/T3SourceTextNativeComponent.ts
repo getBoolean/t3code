@@ -1,5 +1,5 @@
 import { codegenNativeComponent, type CodegenTypes } from "react-native";
-import type { ViewProps } from "react-native";
+import type { ColorValue, ViewProps } from "react-native";
 
 interface TargetedEvent {
   target: CodegenTypes.Int32;
@@ -17,6 +17,7 @@ interface NativeProps extends ViewProps {
   allowFontScaling?: CodegenTypes.WithDefault<boolean, true>;
   ellipsizeMode?: CodegenTypes.WithDefault<EllipsizeMode, "tail">;
   selectable?: boolean;
+  selectionColor?: ColorValue;
   onSelectionChange?: CodegenTypes.BubblingEventHandler<SelectionChangeEvent>;
 }
 

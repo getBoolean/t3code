@@ -583,7 +583,8 @@ internal data class DiffTheme(
   val addText: Int,
   val deleteText: Int,
   val warningText: Int,
-  val warningBackground: Int
+  val warningBackground: Int,
+  val selectionColor: Int
 ) {
   companion object {
     fun fallback(scheme: String): DiffTheme = if (scheme == "dark") {
@@ -603,6 +604,7 @@ internal data class DiffTheme(
         deleteText = Color.rgb(255, 103, 98),
         warningText = Color.rgb(250, 204, 102),
         warningBackground = Color.rgb(51, 38, 13),
+        selectionColor = Color.rgb(0, 159, 255),
       )
     } else {
       DiffTheme(
@@ -621,6 +623,7 @@ internal data class DiffTheme(
         deleteText = Color.rgb(190, 38, 48),
         warningText = Color.rgb(140, 92, 0),
         warningBackground = Color.rgb(255, 245, 214),
+        selectionColor = Color.rgb(0, 130, 220),
       )
     }
 
@@ -642,6 +645,7 @@ internal data class DiffTheme(
         deleteText = color(json, "deleteText", fallback.deleteText),
         warningText = color(json, "warningText", fallback.warningText),
         warningBackground = color(json, "warningBackground", fallback.warningBackground),
+        selectionColor = color(json, "selectionColor", fallback.selectionColor),
       )
     } catch (_: Exception) {
       fallback
@@ -1335,10 +1339,11 @@ private class DiffCanvasView(context: Context) : View(context) {
     }
     val selected = selectedRowIds.contains(row.id)
     if (selected) {
+      fill(canvas, withAlpha(theme.selectionColor, 41), 0f, top.toFloat(), width.toFloat(), bottom.toFloat())
       // Source files hide the change bar (width 0); the selection marker still needs to show.
       fill(
         canvas,
-        withAlpha(theme.hunkText, 242),
+        withAlpha(theme.selectionColor, 242),
         0f,
         top.toFloat(),
         maxOf(style.changeBarWidthPx, 4f * density),

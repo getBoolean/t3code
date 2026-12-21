@@ -4,7 +4,13 @@ import UIKit
 protocol SidebarTabBarChrome: AnyObject {
   func install(tabBar: UITabBar, composeButton: UIButton, in container: UIView)
   func updateLayout(compact: Bool, showsCompose: Bool, safeAreaInsets: UIEdgeInsets)
-  func applyAppearance(surface: UIColor?, border: UIColor?, dark: Bool, traits: UITraitCollection)
+  func applyAppearance(
+    surface: UIColor?,
+    border: UIColor?,
+    backdrop: UIColor?,
+    dark: Bool,
+    traits: UITraitCollection
+  )
   func layoutCompose(alongside rowFrame: CGRect, in container: UIView, showsCompose: Bool, compact: Bool)
 }
 
@@ -36,7 +42,13 @@ final class LiquidGlassTabBarChrome: SidebarTabBarChrome {
     tabBarTrailing?.constant = showsCompose ? (compact ? -64 : -74) : 0
   }
 
-  func applyAppearance(surface: UIColor?, border: UIColor?, dark: Bool, traits: UITraitCollection) {}
+  func applyAppearance(
+    surface: UIColor?,
+    border: UIColor?,
+    backdrop: UIColor?,
+    dark: Bool,
+    traits: UITraitCollection
+  ) {}
 
   func layoutCompose(alongside rowFrame: CGRect, in container: UIView, showsCompose: Bool, compact: Bool) {
     guard showsCompose, let composeButton else { return }
@@ -120,9 +132,38 @@ final class LegacyPillView: UIView {
   }
 }
 
+/// Fades scrolled sidebar rows into the drawer color behind the floating pre-iOS-26 pills so rows
+/// never poke out below or between the pills.
+final class LegacyDockBackdropView: UIView {
+  override class var layerClass: AnyClass { CAGradientLayer.self }
+
+  private var gradientLayer: CAGradientLayer { layer as! CAGradientLayer }
+
+  override init(frame: CGRect) {
+    super.init(frame: frame)
+    isUserInteractionEnabled = false
+    gradientLayer.startPoint = CGPoint(x: 0.5, y: 0)
+    gradientLayer.endPoint = CGPoint(x: 0.5, y: 1)
+    gradientLayer.locations = [0, 0.38, 1]
+  }
+
+  @available(*, unavailable)
+  required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+
+  func apply(color: UIColor?, traits: UITraitCollection) {
+    let resolved = (color ?? .systemBackground).resolvedColor(with: traits)
+    gradientLayer.colors = [
+      resolved.withAlphaComponent(0).cgColor,
+      resolved.cgColor,
+      resolved.cgColor,
+    ]
+  }
+}
+
 /// Before iOS 26 UITabBar draws an opaque full-bleed rectangle; wraps the tab row and compose
 /// button in matched frosted pills so the dock mirrors iOS 26's floating chrome.
 final class LegacyPillTabBarChrome: SidebarTabBarChrome {
+  private let backdropView = LegacyDockBackdropView()
   private let tabBarPill = LegacyPillView()
   private let composePill = LegacyPillView()
   private weak var composeButton: UIButton?
@@ -138,6 +179,7 @@ final class LegacyPillTabBarChrome: SidebarTabBarChrome {
     tabBar.isTranslucent = true
 
     composePill.isHidden = true
+    container.addSubview(backdropView)
     container.addSubview(tabBarPill)
     container.addSubview(tabBar)
     container.addSubview(composePill)
@@ -167,7 +209,14 @@ final class LegacyPillTabBarChrome: SidebarTabBarChrome {
     composePill.isHidden = !showsCompose
   }
 
-  func applyAppearance(surface: UIColor?, border: UIColor?, dark: Bool, traits: UITraitCollection) {
+  func applyAppearance(
+    surface: UIColor?,
+    border: UIColor?,
+    backdrop: UIColor?,
+    dark: Bool,
+    traits: UITraitCollection
+  ) {
+    backdropView.apply(color: backdrop, traits: traits)
     tabBarPill.apply(surface: surface, border: border, dark: dark, traits: traits)
     composePill.apply(surface: surface, border: border, dark: dark, traits: traits)
   }
@@ -178,6 +227,13 @@ final class LegacyPillTabBarChrome: SidebarTabBarChrome {
       containerWidth: container.bounds.width,
       rowMidY: rowFrame.midY,
       showsCompose: showsCompose
+    )
+    let backdropTop = max(0, pillFrame.minY - 12)
+    backdropView.frame = CGRect(
+      x: 0,
+      y: backdropTop,
+      width: container.bounds.width,
+      height: max(0, container.bounds.maxY - backdropTop)
     )
     tabBarPill.frame = pillFrame
     guard showsCompose else { return }

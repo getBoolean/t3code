@@ -108,8 +108,6 @@ Size T3SourceTextShadowNode::measureContent(
         textAttributes.alignment = TextAlignment::Natural;
       }
 
-      textAttributes.backgroundColor = props.backgroundColor;
-
       fragment.string = props.text;
       fragment.textAttributes = textAttributes;
 

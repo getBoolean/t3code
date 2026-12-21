@@ -335,6 +335,7 @@ function JavaScriptSourceFileSurface(props: SourceFileSurfaceProps) {
   const selectableBlock = usesTextSelection ? (
     <SourceText
       selectable
+      selectionColor={appTheme["--color-focus"]}
       style={{
         color: foreground,
         fontFamily: monoFontFamily,

@@ -49,6 +49,7 @@ final class T3SidebarTabBarView: ExpoView, UITabBarDelegate {
   var selectedColor: UIColor = .systemBlue { didSet { tabBar.tintColor = selectedColor } }
   var surfaceColor: UIColor? { didSet { syncAppearance() } }
   var borderColor: UIColor? { didSet { syncAppearance() } }
+  var backdropColor: UIColor? { didSet { syncAppearance() } }
   var composeLabel = "" { didSet { composeButton.accessibilityLabel = composeLabel } }
   var appearance = "light" {
     didSet {
@@ -138,6 +139,7 @@ final class T3SidebarTabBarView: ExpoView, UITabBarDelegate {
     chrome.applyAppearance(
       surface: surfaceColor,
       border: borderColor,
+      backdrop: backdropColor,
       dark: appearance == "dark",
       traits: traitCollection
     )

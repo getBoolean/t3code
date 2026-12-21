@@ -141,8 +141,9 @@ T3SourceTextOutsideTapCoordinatorForWindow(UIWindow *window) {
     _props = defaultProps;
     _view = [[UIView alloc] init];
     self.contentView = _view;
-    self.clipsToBounds = YES;
+    self.clipsToBounds = NO;
     _textView = [[T3SourceTextView alloc] init];
+    _textView.backgroundColor = [UIColor clearColor];
     _textView.scrollEnabled = NO;
     _textView.editable = NO;
     _textView.textContainerInset = UIEdgeInsetsZero;
@@ -187,6 +188,7 @@ T3SourceTextOutsideTapCoordinatorForWindow(UIWindow *window) {
   _state.reset();
   _textView.frame = CGRectZero;
   _textView.attributedText = nil;
+  _textView.tintColor = nil;
   _textLayoutNeedsUpdate = YES;
 }
 
@@ -258,6 +260,10 @@ T3SourceTextOutsideTapCoordinatorForWindow(UIWindow *window) {
   if (oldViewProps.backgroundColor != newViewProps.backgroundColor) {
     _textView.backgroundColor =
         RCTUIColorFromSharedColor(newViewProps.backgroundColor);
+  }
+  if (oldViewProps.selectionColor != newViewProps.selectionColor) {
+    _textView.tintColor =
+        RCTUIColorFromSharedColor(newViewProps.selectionColor);
   }
   [super updateProps:props oldProps:oldProps];
 }
