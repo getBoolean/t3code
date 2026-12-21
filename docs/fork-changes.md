@@ -12,6 +12,7 @@ High-level record of every change carried in this fork on top of `pingdotgg/t3co
 - **Native scroll list stability:** Prevents crashes when virtualized lists (files, review, archives, pickers) mount on iOS 17.
 - **Pre-iOS-26 iPad sidebar, tab dock, and tab state:**
   - Docks the floating tab bar and compose button cleanly inside the sidebar with centered icons, balanced margins, rotation support, and theme-matched chrome aligned with the composer.
+  - Fades scrolled content cleanly behind the floating composer and sidebar tab dock on pre-iOS-26 devices so messages and thread rows do not bleed underneath them.
   - Matches the sidebar header tint and drawer surface to the active theme and removes the duplicate Settings button from the sidebar header.
   - Keeps tab selection consistent when switching between Usage, Settings, Chats, and New chat.
 
@@ -51,6 +52,11 @@ High-level record of every change carried in this fork on top of `pingdotgg/t3co
 
 - Keeps uncached scoped subagent thread links clickable on mobile and web instead of degrading them to unavailable plain text.
 - Resolves provider-native `/root/...` subagent links to the corresponding subagent thread.
+
+### `contribute/source-selection-visibility` — Visible Selections in File Preview Source Mode
+
+- Highlights the full selected row (not just a thin left-edge bar) in native Source and Diff views on iOS and Android.
+- Applies the active theme's selection accent and prevents top-line selection handle clipping in File Preview's Select text mode.
 
 ## Fork-Only Changes (`main`)
 
