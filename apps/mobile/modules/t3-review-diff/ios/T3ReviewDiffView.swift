@@ -60,6 +60,7 @@ private struct ReviewDiffNativeThemePayload: Decodable {
   let deleteText: String?
   let warningText: String?
   let warningBackground: String?
+  let selectionColor: String?
 }
 
 private struct ReviewDiffNativeTheme {
@@ -78,6 +79,7 @@ private struct ReviewDiffNativeTheme {
   let deleteText: UIColor
   let warningText: UIColor
   let warningBackground: UIColor
+  let selectionColor: UIColor
 
   static func resolve(_ scheme: String) -> ReviewDiffNativeTheme {
     resolve(scheme, payload: nil)
@@ -108,7 +110,8 @@ private struct ReviewDiffNativeTheme {
       deleteText: UIColor(reviewDiffHex: payload.deleteText) ?? fallback.deleteText,
       warningText: UIColor(reviewDiffHex: payload.warningText) ?? fallback.warningText,
       warningBackground: UIColor(reviewDiffHex: payload.warningBackground)
-        ?? fallback.warningBackground
+        ?? fallback.warningBackground,
+      selectionColor: UIColor(reviewDiffHex: payload.selectionColor) ?? fallback.selectionColor
     )
   }
 
@@ -129,7 +132,8 @@ private struct ReviewDiffNativeTheme {
         addText: UIColor(red: 0.10, green: 0.84, blue: 0.56, alpha: 1),
         deleteText: UIColor(red: 1.00, green: 0.38, blue: 0.52, alpha: 1),
         warningText: UIColor(red: 0.98, green: 0.80, blue: 0.40, alpha: 1),
-        warningBackground: UIColor(red: 0.20, green: 0.15, blue: 0.05, alpha: 1)
+        warningBackground: UIColor(red: 0.20, green: 0.15, blue: 0.05, alpha: 1),
+        selectionColor: UIColor(red: 0.41, green: 0.82, blue: 1.00, alpha: 1)
       )
     }
 
@@ -148,7 +152,8 @@ private struct ReviewDiffNativeTheme {
       addText: UIColor(red: 0.00, green: 0.56, blue: 0.34, alpha: 1),
       deleteText: UIColor(red: 0.90, green: 0.10, blue: 0.24, alpha: 1),
       warningText: UIColor(red: 0.55, green: 0.36, blue: 0.00, alpha: 1),
-      warningBackground: UIColor(red: 1.00, green: 0.96, blue: 0.84, alpha: 1)
+      warningBackground: UIColor(red: 1.00, green: 0.96, blue: 0.84, alpha: 1),
+      selectionColor: UIColor(red: 0.00, green: 0.45, blue: 0.74, alpha: 1)
     )
   }
 }
@@ -2714,8 +2719,11 @@ private final class ReviewDiffContentView: UIView, UIGestureRecognizerDelegate {
       return
     }
 
+    theme.selectionColor.withAlphaComponent(0.16).setFill()
+    context.fill(rect)
+
     // Source files hide the change bar (width 0); the selection marker still needs to show.
-    theme.hunkText.withAlphaComponent(0.95).setFill()
+    theme.selectionColor.withAlphaComponent(0.95).setFill()
     context.fill(CGRect(x: 0, y: rect.minY, width: max(style.changeBarWidth, 4), height: rect.height))
   }
 

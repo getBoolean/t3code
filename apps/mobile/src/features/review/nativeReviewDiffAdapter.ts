@@ -256,6 +256,7 @@ export function createNativeReviewDiffTheme(
       deleteText: "#FF6762",
       warningText: nativeColor(appTheme["--color-warning-foreground"]),
       warningBackground: nativeColor(appTheme["--color-warning"]),
+      selectionColor: nativeColor(appTheme["--color-focus"]),
     };
   }
 
@@ -275,6 +276,7 @@ export function createNativeReviewDiffTheme(
     deleteText: "#D52C36",
     warningText: nativeColor(appTheme["--color-warning-foreground"]),
     warningBackground: nativeColor(appTheme["--color-warning"]),
+    selectionColor: nativeColor(appTheme["--color-focus"]),
   };
 }
 
