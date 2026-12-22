@@ -62,6 +62,10 @@ High-level record of every change carried in this fork on top of `pingdotgg/t3co
 
 - Prevents opening or switching to a thread from shrinking the feed's bottom clearance by a composer row, which hid the latest reply metadata or `Thinking` row behind the `Ask anything` composer.
 
+### `contribute/shared-slot-title-menu-anchor` — Anchor Shared-Slot Header Switcher Menu Under Title
+
+- Keeps the Pull requests / Issues header switcher `MenuView` sized to its label and chevron so the native iOS dropdown anchors beneath the title instead of the far right of the navigation bar.
+
 ## Fork-Only Changes (`main`)
 
 - **Hosted relay compatibility for iOS 17:** Reports a compatible iOS major version when registering with upstream's hosted relay until upstream accepts iOS 17 devices.
