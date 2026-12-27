@@ -30,7 +30,7 @@ High-level record of every change carried in this fork on top of `pingdotgg/t3co
 
 ### `contribute/file-return-pop-to-thread` — Return to Thread Without Destroying State
 
-- Returning to a thread from a directly opened workspace file pops back to the existing thread route instead of replacing it, preserving scroll position and thread state.
+- Returning to a thread from a workspace file opened through the Files tree pops back to the existing thread route instead of replacing it, preserving scroll position and thread state.
 
 ### `contribute/header-menu-action-identity` — Stable Native Header Menu Actions
 
@@ -57,10 +57,6 @@ High-level record of every change carried in this fork on top of `pingdotgg/t3co
 
 - Highlights the full selected row (not just a thin left-edge bar) in native Source and Diff views on iOS and Android.
 - Applies the active theme's selection accent and prevents top-line selection handle clipping in File Preview's Select text mode.
-
-### `contribute/composer-overlay-inset-guard` — Preserve Thread Feed Bottom Clearance on Initial Layout
-
-- Prevents opening or switching to a thread from shrinking the feed's bottom clearance by a composer row, which hid the latest reply metadata or `Thinking` row behind the `Ask anything` composer.
 
 ### `contribute/shared-slot-title-menu-anchor` — Anchor Shared-Slot Header Switcher Menu Under Title
 
