@@ -3,19 +3,18 @@ import UIKit
 /// Owns workspace tab metadata, normalized template icon rendering, and UITabBarItem creation.
 struct SidebarTabCatalog {
   private struct TabSpec {
-    let label: String
     let iconName: String
     let selectedSymbol: String?
     let usesBundleAsset: Bool
   }
 
   private static let specs: [String: TabSpec] = [
-    "threads": TabSpec(label: "Chats", iconName: "text.bubble", selectedSymbol: "text.bubble.fill", usesBundleAsset: false),
-    "pullRequests": TabSpec(label: "PRs", iconName: "pull-request", selectedSymbol: nil, usesBundleAsset: true),
-    "issues": TabSpec(label: "Issues", iconName: "issue", selectedSymbol: nil, usesBundleAsset: true),
-    "workflows": TabSpec(label: "Workflows", iconName: "point.3.connected.trianglepath.dotted", selectedSymbol: nil, usesBundleAsset: false),
-    "usage": TabSpec(label: "Usage", iconName: "chart.bar.xaxis", selectedSymbol: nil, usesBundleAsset: false),
-    "settings": TabSpec(label: "Settings", iconName: "gearshape", selectedSymbol: nil, usesBundleAsset: false),
+    "threads": TabSpec(iconName: "text.bubble", selectedSymbol: "text.bubble.fill", usesBundleAsset: false),
+    "pullRequests": TabSpec(iconName: "pull-request", selectedSymbol: nil, usesBundleAsset: true),
+    "issues": TabSpec(iconName: "issue", selectedSymbol: nil, usesBundleAsset: true),
+    "workflows": TabSpec(iconName: "point.3.connected.trianglepath.dotted", selectedSymbol: nil, usesBundleAsset: false),
+    "usage": TabSpec(iconName: "chart.bar.xaxis", selectedSymbol: nil, usesBundleAsset: false),
+    "settings": TabSpec(iconName: "gearshape", selectedSymbol: nil, usesBundleAsset: false),
   ]
 
   let itemsByTab: [String: UITabBarItem]
@@ -35,7 +34,6 @@ struct SidebarTabCatalog {
         // Pre-iOS-26 UITabBar reserves bottom label space even for nil-titled items.
         item.imageInsets = UIEdgeInsets(top: 5, left: 0, bottom: -5, right: 0)
       }
-      item.accessibilityLabel = spec.label
       item.accessibilityIdentifier = "workspace-tab-\(tab)"
       if let selectedSymbol = spec.selectedSymbol {
         item.selectedImage = Self.renderIcon(UIImage(systemName: selectedSymbol))
