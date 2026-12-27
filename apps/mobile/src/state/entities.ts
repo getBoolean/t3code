@@ -10,21 +10,18 @@ import type {
   EnvironmentThread,
   EnvironmentThreadShell,
 } from "@t3tools/client-runtime/state/shell";
-import {
-  allowsPreviewTunnel,
-  EnvironmentId,
-  ThreadId,
-  type OrchestrationV2Subagent,
-  type ScopedProjectRef,
-  type ScopedThreadRef,
-  type ServerConfig,
-} from "@t3tools/contracts";
+import { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import type { ScopedProjectRef, ScopedThreadRef } from "@t3tools/contracts/environment";
+import { allowsPreviewTunnel } from "@t3tools/contracts/managedPolicy";
+import type { ServerConfig } from "@t3tools/contracts/server";
+import type { OrchestrationV2Subagent } from "@t3tools/contracts/orchestrationV2";
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import { quietThreadShellList } from "@t3tools/client-runtime/state/threads";
 import { hasThreadLinks, threadLinkRefs, type ThreadLink } from "@t3tools/shared/threadLinks";
 import { relabelThreadLinks } from "@t3tools/shared/threadLinksCopy";
 import * as Schema from "effect/Schema";
-import { AsyncResult, Atom } from "effect/reactivity";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
+import * as Atom from "effect/reactivity/Atom";
 import { msg, useGT, useMessages } from "gt-react-native";
 
 import { orchestrationEnvironment } from "./orchestration";
