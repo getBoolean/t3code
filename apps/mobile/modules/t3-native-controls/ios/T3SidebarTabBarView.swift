@@ -46,6 +46,9 @@ final class T3SidebarTabBarView: ExpoView, UITabBarDelegate {
     didSet { if tabs != oldValue { syncItems() } }
   }
   var selectedTab = "threads" { didSet { syncSelection() } }
+  var tabLabels: [String: String] = [:] {
+    didSet { catalog.itemsByTab.forEach { tab, item in item.accessibilityLabel = tabLabels[tab] } }
+  }
   var selectedColor: UIColor = .systemBlue { didSet { tabBar.tintColor = selectedColor } }
   var surfaceColor: UIColor? { didSet { syncAppearance() } }
   var borderColor: UIColor? { didSet { syncAppearance() } }
